@@ -1,0 +1,281 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b0b0d">
+
+    <title>Anthropic — Private Conversation</title>
+
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+
+    <main class="chat-page">
+
+        <!-- CABEÇALHO -->
+
+        <header class="chat-header">
+
+            <a href="/" class="logo">
+                <span class="logo-icon">A</span>
+                <span>Anthropic</span>
+            </a>
+
+            <div class="chat-security">
+                <span class="status-dot"></span>
+                PRIVATE SESSION
+            </div>
+
+            <button id="leaveButton" class="leave-button">
+                Encerrar conversa
+            </button>
+
+        </header>
+
+        <!-- ÁREA PRINCIPAL -->
+
+        <section class="chat-container">
+
+            <!-- TELA DE ENTRADA -->
+
+            <div id="loginPanel" class="login-panel">
+
+                <div class="card-icon">
+                    <svg width="28" height="28" viewBox="0 0 24 24"
+                        fill="none" stroke="currentColor"
+                        stroke-width="1.6" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <rect x="3" y="11" width="18" height="11" rx="2"/>
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                    </svg>
+                </div>
+
+                <h1>Private conversation</h1>
+
+                <p>
+                    Esta conversa é exclusiva para duas pessoas.
+                    Informe a senha para continuar.
+                </p>
+
+                <form id="joinRoomForm">
+
+                    <label for="roomPassword">
+                        Room password
+                    </label>
+
+                    <input
+                        type="password"
+                        id="roomPassword"
+                        placeholder="Digite a senha da conversa"
+                        required
+                    >
+
+                    <button type="submit" id="joinButton">
+                        Entrar na conversa →
+                    </button>
+
+                </form>
+
+                <div id="loginError" class="error-message"></div>
+
+            </div>
+
+            <!-- CONVERSA -->
+
+            <div id="conversationPanel" class="conversation-panel hidden">
+
+                <div class="conversation-info">
+
+                    <div>
+                        <span class="status-dot"></span>
+                        <span id="connectionStatus">Conectado</span>
+                    </div>
+
+                    <div id="participantsCount">
+                        0 / 2 participantes
+                    </div>
+
+                </div>
+
+                <p id="chatNotice" class="chat-notice hidden" role="status"></p>
+
+                <!-- MENSAGENS -->
+
+                <div id="messages" class="messages-area">
+
+                    <div class="empty-message">
+                        <div class="empty-icon">✦</div>
+
+                        <h2>Conversation started</h2>
+
+                        <p>
+                            Suas mensagens aparecerão aqui.
+                        </p>
+                    </div>
+
+                </div>
+
+                <!-- PRÉVIA DE IMAGEM -->
+
+                <div id="imagePreview" class="image-preview hidden">
+
+                    <img id="previewImage" alt="Prévia da imagem">
+
+                    <button type="button" id="removeImage">
+                        Remover imagem
+                    </button>
+
+                </div>
+
+                <div id="voicePreview" class="voice-preview hidden">
+                    <audio id="voicePreviewAudio" controls></audio>
+                    <button type="button" id="sendVoiceButton" class="voice-preview-send">
+                        Enviar áudio
+                    </button>
+                    <button type="button" id="cancelVoiceButton" class="voice-preview-cancel">
+                        Cancelar
+                    </button>
+                </div>
+
+                <!-- CAMPO DE ENVIO -->
+
+                <div id="replyPreview" class="reply-preview hidden">
+                    <div class="reply-preview-text">
+                        <strong id="replyPreviewAuthor">Respondendo</strong>
+                        <span id="replyPreviewContent"></span>
+                    </div>
+                    <button type="button" id="cancelReply" aria-label="Cancelar resposta">
+                        ×
+                    </button>
+                </div>
+
+                <form id="messageForm" class="message-form">
+
+                    <button type="button" id="vaultButton" class="vault-button"
+                        title="Abrir cofre secreto" aria-label="Abrir cofre secreto">
+                        🔒
+                    </button>
+
+                    <label for="imageInput" class="attachment-button"
+                        title="Enviar fotos">
+                        +
+                    </label>
+
+                    <input
+                        type="file"
+                        id="imageInput"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        multiple
+                        hidden
+                    >
+
+                    <input
+                        type="text"
+                        id="messageInput"
+                        placeholder="Digite sua mensagem..."
+                        maxlength="5000"
+                        autocomplete="off"
+                    >
+
+                    <button type="button" id="voiceButton" class="voice-button"
+                        title="Gravar áudio de voz" aria-label="Gravar áudio de voz">
+                        🎤
+                    </button>
+
+                    <button type="submit" id="sendButton">
+                        Enviar →
+                    </button>
+
+                </form>
+
+                <p class="chat-disclaimer">
+                    Conversa temporária. As mensagens serão excluídas
+                    quando a sessão for encerrada.
+                </p>
+
+            </div>
+
+            <div id="vaultModal" class="vault-modal hidden" role="dialog"
+                aria-modal="true" aria-labelledby="vaultTitle">
+                <div class="vault-card">
+                    <button type="button" id="closeVaultModal" class="vault-close"
+                        aria-label="Fechar">×</button>
+
+                    <div id="vaultLockedView">
+                        <div class="vault-icon">🔒</div>
+                        <h2 id="vaultTitle">Cofre secreto</h2>
+                        <p id="vaultDescription">Digite o PIN de 4 dígitos para entrar.</p>
+                        <form id="vaultPinForm">
+                            <input type="password" id="vaultPin"
+                                inputmode="numeric" pattern="[0-9]{4}"
+                                maxlength="4" minlength="4" autocomplete="off"
+                                placeholder="••••" required>
+                            <button type="submit" id="vaultUnlockButton">Abrir cofre</button>
+                        </form>
+                        <button type="button" id="createVaultButton"
+                            class="vault-secondary hidden">
+                            Criar cofre
+                        </button>
+                        <div id="vaultError" class="error-message"></div>
+                    </div>
+
+                    <div id="vaultUnlockedView" class="hidden">
+                        <div class="vault-topbar">
+                            <div>
+                                <div class="vault-icon small">🔓</div>
+                                <h2>Cofre secreto</h2>
+                            </div>
+                            <button type="button" id="lockVaultButton"
+                                class="vault-secondary">Bloquear</button>
+                        </div>
+                        <p id="vaultActiveDescription" class="vault-active-description"></p>
+
+                        <div id="vaultFiles" class="vault-files"></div>
+
+                        <label for="vaultFileInput" class="vault-upload-button">
+                            + Adicionar fotos ou vídeos
+                        </label>
+                        <input type="file" id="vaultFileInput"
+                            accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"
+                            multiple hidden>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CONVERSA ENCERRADA -->
+
+            <div id="endedPanel" class="ended-panel hidden">
+
+                <div class="ended-icon">🔒</div>
+
+                <h1>Conversation ended</h1>
+
+                <p>
+                    Esta conversa foi encerrada e seus dados
+                    temporários foram excluídos do servidor.
+                </p>
+
+                <a href="/" class="back-home">
+                    Voltar ao início
+                </a>
+
+            </div>
+
+        </section>
+
+        <footer class="footer">
+            <p>ANTHROPIC PRIVATE CHAT</p>
+        </footer>
+
+    </main>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="js/chat.js"></script>
+
+</body>
+
+</html>

@@ -1,0 +1,146 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <meta name="theme-color" content="#0b0b0d">
+
+    <title>Anthropic — Private Chat</title>
+
+    <link rel="stylesheet" href="css/style.css">
+
+</head>
+
+<body>
+
+    <main class="home-container">
+
+        <header class="header">
+
+            <div class="logo">
+                <span class="logo-icon">A</span>
+                <span>Anthropic</span>
+            </div>
+
+            <div class="security-status">
+                <span class="status-dot"></span>
+                Private Space
+            </div>
+
+        </header>
+
+        <section class="hero">
+
+            <div class="hero-badge">
+                <span class="status-dot"></span>
+                PRIVATE CONVERSATION
+            </div>
+
+            <h1>
+                A private space<br>
+                for <span>two people.</span>
+            </h1>
+
+            <p class="hero-description">
+                Uma conversa privada, simples e temporária.
+                Compartilhe apenas com quem você deseja conversar.
+            </p>
+
+            <div class="create-card">
+
+                <div class="card-icon">
+                    <svg width="25" height="25" viewBox="0 0 24 24"
+                        fill="none" stroke="currentColor"
+                        stroke-width="1.6" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <rect x="3" y="11" width="18" height="11" rx="2"/>
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                    </svg>
+                </div>
+
+                <h2>Create a private room</h2>
+
+                <p>
+                    Crie uma sala exclusiva para duas pessoas.
+                </p>
+
+                <form id="createRoomForm">
+
+                    <label for="password">
+                        Create your room password
+                    </label>
+
+                    <input
+                        type="password"
+                        id="password"
+                        placeholder="Digite uma senha segura"
+                        minlength="6"
+                        maxlength="128"
+                        required
+                    >
+
+                    <button type="submit" id="createButton">
+                        Create private room
+                        <span>→</span>
+                    </button>
+
+                </form>
+
+                <div id="result" class="result hidden">
+
+                    <p>Sua sala foi criada!</p>
+
+                    <div class="link-container">
+                        <input id="roomLink" readonly>
+                        <button type="button" id="copyLink">
+                            Copy
+                        </button>
+                    </div>
+
+                    <p class="share-warning">
+                        Compartilhe o link e a senha somente com
+                        a pessoa convidada.
+                    </p>
+
+                </div>
+
+                <div id="errorMessage" class="error-message"></div>
+
+            </div>
+
+            <div class="features">
+
+                <div class="feature">
+                    <span>01</span>
+                    <p>Only two participants</p>
+                </div>
+
+                <div class="feature">
+                    <span>02</span>
+                    <p>Temporary messages</p>
+                </div>
+
+                <div class="feature">
+                    <span>03</span>
+                    <p>Private photo sharing</p>
+                </div>
+
+            </div>
+
+        </section>
+
+        <footer class="footer">
+            <p>ANTHROPIC PRIVATE CHAT</p>
+            <p>Designed for private conversations.</p>
+        </footer>
+
+    </main>
+
+    <script src="js/index.js"></script>
+
+</body>
+
+</html>
