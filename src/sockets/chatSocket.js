@@ -62,6 +62,7 @@ function configureChatSocket(io) {
                     roomCode,
                     participants: room.participants.size,
                     history,
+                    isOwner: room.ownerSocketId === socket.id,
                     vaultCount: room.vaults.length,
                     canCreateVault:
                         room.vaults.length < roomManager.MAX_VAULTS &&
@@ -142,6 +143,27 @@ function configureChatSocket(io) {
 
             }
 
+        });
+
+        socket.on("send-sticker", (payload, callback) => {
+            try {
+                const roomCode = socketRooms.get(socket.id);
+
+                if (!roomCode) {
+                    throw new Error("Você não está em uma conversa.");
+                }
+
+                const message = messageService.createStickerMessage(
+                    roomCode,
+                    socket.id,
+                    payload?.sticker
+                );
+
+                io.to(roomCode).emit("new-message", message);
+                callback?.({ success: true, message });
+            } catch (error) {
+                callback?.({ success: false, message: error.message });
+            }
         });
 
         // =================================
@@ -372,6 +394,46 @@ function configureChatSocket(io) {
         });
 
         // =================================
+        // APAGAR MENSAGEM PARA TODOS
+        // =================================
+
+        socket.on("delete-message", (payload, callback) => {
+            try {
+                const roomCode = socketRooms.get(socket.id);
+
+                if (!roomCode) {
+                    throw new Error("Você não está em uma conversa.");
+                }
+
+                const messageId = payload?.messageId;
+                if (typeof messageId !== "string") {
+                    throw new Error("Mensagem inválida.");
+                }
+
+                const deletedMessage = roomManager.deleteMessage(
+                    roomCode,
+                    socket.id,
+                    messageId
+                );
+
+                cleanupService.cleanFiles(
+                    roomCode,
+                    Array.isArray(deletedMessage.files)
+                        ? deletedMessage.files.map(file => file.filename)
+                        : []
+                );
+
+                io.to(roomCode).emit("message-deleted", {
+                    messageId
+                });
+
+                callback?.({ success: true, messageId });
+            } catch (error) {
+                callback?.({ success: false, message: error.message });
+            }
+        });
+
+        // =================================
         // ENCERRAR CONVERSA
         // =================================
 
@@ -387,26 +449,31 @@ function configureChatSocket(io) {
 
             socket.leave(roomCode);
 
-            // Avisar o outro participante
-            io.to(roomCode).emit("conversation-ending", {
-                message: "Um participante saiu. A conversa será encerrada."
-            });
+            const isOwner = roomManager.isRoomOwner(roomCode, socket.id);
 
-            roomManager.destroyRoom(roomCode, (code) => {
-
-                cleanupService.cleanRoomFiles(code);
-
-                io.to(code).emit("conversation-destroyed");
-
-            });
-
-            if (typeof callback === "function") {
-                callback({
-                    success: true
+            if (isOwner) {
+                io.to(roomCode).emit("conversation-ending", {
+                    message: "O criador da sala encerrou a conversa."
                 });
-            }
 
-            console.log("[ROOM] Conversa encerrada:", roomCode);
+                roomManager.destroyRoom(roomCode, (code) => {
+                    cleanupService.cleanRoomFiles(code);
+                    io.to(code).emit("conversation-destroyed");
+                });
+
+                callback?.({ success: true, ended: true });
+                console.log("[ROOM] Sala encerrada pelo criador:", roomCode);
+            } else {
+                roomManager.removeParticipant(roomCode, socket.id);
+
+                const room = roomManager.getRoom(roomCode);
+                io.to(roomCode).emit("participant-left", {
+                    participants: room?.participants.size || 0
+                });
+
+                callback?.({ success: true, left: true });
+                console.log("[ROOM] Convidado saiu:", roomCode);
+            }
 
         });
 
@@ -421,6 +488,7 @@ function configureChatSocket(io) {
             if (roomCode) {
 
                 socketRooms.delete(socket.id);
+                const isOwner = roomManager.isRoomOwner(roomCode, socket.id);
 
                 roomManager.leaveRoom(
                     roomCode,
@@ -434,9 +502,16 @@ function configureChatSocket(io) {
                     }
                 );
 
-                io.to(roomCode).emit("participant-disconnected", {
-                    message: "Um participante perdeu a conexão."
-                });
+                if (isOwner) {
+                    io.to(roomCode).emit("participant-disconnected", {
+                        message: "O criador perdeu a conexão."
+                    });
+                } else {
+                    const room = roomManager.getRoom(roomCode);
+                    io.to(roomCode).emit("participant-left", {
+                        participants: room?.participants.size || 0
+                    });
+                }
 
             }
 

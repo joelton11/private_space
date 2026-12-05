@@ -66,7 +66,7 @@ function createRoom(password) {
     const room = {
         id: roomCode,
         password: hashPassword(password),
-
+        ownerSocketId: null,
         participants: new Map(),
 
         messages: [],
@@ -154,7 +154,28 @@ function joinRoom(roomCode, socketId, password) {
         unlockedVaults: new Set()
     });
 
+    if (!room.ownerSocketId) {
+        room.ownerSocketId = socketId;
+    }
+
     return room;
+}
+
+function isRoomOwner(roomCode, socketId) {
+    const room = getRoom(roomCode);
+    return Boolean(room && room.ownerSocketId === socketId);
+}
+
+function removeParticipant(roomCode, socketId) {
+    const room = getRoom(roomCode);
+
+    if (!room) return false;
+
+    const participant = room.participants.get(socketId);
+    if (!participant) return false;
+
+    room.participants.delete(socketId);
+    return true;
 }
 
 // =====================================
@@ -171,25 +192,18 @@ function leaveRoom(roomCode, socketId, onCleanup) {
 
     if (!participant) return;
 
-    participant.connected = false;
+    if (room.ownerSocketId === socketId) {
+        participant.connected = false;
 
-    const connected = [...room.participants.values()]
-        .filter(item => item.connected);
-
-    // Se não houver mais ninguém conectado
-    if (connected.length === 0) {
-
-        room.cleanupTimer = setTimeout(() => {
-            destroyRoom(roomCode, onCleanup);
-        }, RECONNECT_TIME);
-    }
-
-    // Se uma pessoa sair, inicia o encerramento
-    else {
+        if (room.cleanupTimer) {
+            clearTimeout(room.cleanupTimer);
+        }
 
         room.cleanupTimer = setTimeout(() => {
             destroyRoom(roomCode, onCleanup);
         }, RECONNECT_TIME);
+    } else {
+        room.participants.delete(socketId);
     }
 }
 
@@ -211,6 +225,36 @@ function addMessage(roomCode, message) {
 
     room.messages.push(message);
 
+    return message;
+}
+
+function deleteMessage(roomCode, socketId, messageId) {
+    const room = getRoom(roomCode);
+
+    if (!room || !room.active) {
+        throw new Error("Conversa indisponível.");
+    }
+
+    const participant = room.participants.get(socketId);
+    if (!participant || !participant.connected) {
+        throw new Error("Você não está autorizado nesta conversa.");
+    }
+
+    const index = room.messages.findIndex(message =>
+        message.id === messageId
+    );
+
+    if (index === -1) {
+        throw new Error("Mensagem não encontrada.");
+    }
+
+    const message = room.messages[index];
+
+    if (message.sender !== socketId) {
+        throw new Error("Você só pode apagar mensagens enviadas por você.");
+    }
+
+    room.messages.splice(index, 1);
     return message;
 }
 
@@ -253,7 +297,10 @@ module.exports = {
     getRoom,
     joinRoom,
     leaveRoom,
+    removeParticipant,
+    isRoomOwner,
     addMessage,
+    deleteMessage,
     destroyRoom,
     validateVaultPin,
     hashVaultPin,

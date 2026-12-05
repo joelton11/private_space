@@ -1,6 +1,6 @@
 
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="chat-document">
 
 <head>
     <meta charset="UTF-8">
@@ -31,7 +31,7 @@
             </div>
 
             <button id="leaveButton" class="leave-button">
-                Encerrar conversa
+                Sair da conversa
             </button>
 
         </header>
@@ -90,12 +90,7 @@
 
                 <div class="conversation-info">
 
-                    <div>
-                        <span class="status-dot"></span>
-                        <span id="connectionStatus">Conectado</span>
-                    </div>
-
-                    <div id="participantsCount">
+                    <div id="participantsCount" class="hidden">
                         0 / 2 participantes
                     </div>
 
@@ -165,6 +160,32 @@
                         +
                     </label>
 
+                    <div class="sticker-control">
+                        <button type="button" id="stickerButton" class="sticker-button"
+                            aria-label="Abrir figurinhas" aria-expanded="false"
+                            aria-controls="stickerPicker" title="Enviar figurinha">
+                            ✨
+                        </button>
+                        <div id="stickerPicker" class="sticker-picker hidden"
+                            role="group" aria-label="Escolha uma figurinha">
+                            <strong>Figurinhas</strong>
+                            <div class="sticker-grid">
+                                <button type="button" data-sticker="happy" aria-label="Feliz">😄</button>
+                                <button type="button" data-sticker="love" aria-label="Apaixonado">😍</button>
+                                <button type="button" data-sticker="laugh" aria-label="Rindo">😂</button>
+                                <button type="button" data-sticker="hug" aria-label="Carinho">🥰</button>
+                                <button type="button" data-sticker="cool" aria-label="Legal">😎</button>
+                                <button type="button" data-sticker="wink" aria-label="Piscadinha">😉</button>
+                                <button type="button" data-sticker="wow" aria-label="Surpreso">😮</button>
+                                <button type="button" data-sticker="sad" aria-label="Triste">😢</button>
+                                <button type="button" data-sticker="angry" aria-label="Bravo">😡</button>
+                                <button type="button" data-sticker="party" aria-label="Comemorando">🥳</button>
+                                <button type="button" data-sticker="wave" aria-label="Oi">👋</button>
+                                <button type="button" data-sticker="heart" aria-label="Coração">❤️</button>
+                            </div>
+                        </div>
+                    </div>
+
                     <input
                         type="file"
                         id="imageInput"
@@ -192,11 +213,6 @@
 
                 </form>
 
-                <p class="chat-disclaimer">
-                    Conversa temporária. As mensagens serão excluídas
-                    quando a sessão for encerrada.
-                </p>
-
             </div>
 
             <div id="vaultModal" class="vault-modal hidden" role="dialog"
@@ -214,7 +230,8 @@
                                 inputmode="numeric" pattern="[0-9]{4}"
                                 maxlength="4" minlength="4" autocomplete="off"
                                 placeholder="••••" required>
-                            <button type="submit" id="vaultUnlockButton">Abrir cofre</button>
+                            <button type="submit" id="vaultUnlockButton"
+                                class="vault-secondary">Abrir cofre</button>
                         </form>
                         <button type="button" id="createVaultButton"
                             class="vault-secondary hidden">
@@ -267,11 +284,11 @@
 
         </section>
 
-        <footer class="footer">
-            <p>ANTHROPIC PRIVATE CHAT</p>
-        </footer>
-
     </main>
+
+    <div id="screenShield" class="screen-shield hidden" role="status" aria-hidden="true">
+        <p>Conteúdo ocultado enquanto a janela não está ativa.</p>
+    </div>
 
     <script src="/socket.io/socket.io.js"></script>
     <script src="js/chat.js"></script>

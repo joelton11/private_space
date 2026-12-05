@@ -4,6 +4,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const socket = io();
     const roomCode = new URLSearchParams(window.location.search).get("room");
 
+    const chatHeader = document.querySelector(".chat-header");
+    const screenShield = document.getElementById("screenShield");
     const loginPanel = document.getElementById("loginPanel");
     const conversationPanel = document.getElementById("conversationPanel");
     const endedPanel = document.getElementById("endedPanel");
@@ -12,10 +14,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const loginError = document.getElementById("loginError");
     const messageForm = document.getElementById("messageForm");
     const messageInput = document.getElementById("messageInput");
+    const stickerControl = document.querySelector(".sticker-control");
+    const stickerButton = document.getElementById("stickerButton");
+    const stickerPicker = document.getElementById("stickerPicker");
     const messages = document.getElementById("messages");
     const chatNotice = document.getElementById("chatNotice");
     const participantsCount = document.getElementById("participantsCount");
-    const connectionStatus = document.getElementById("connectionStatus");
     const leaveButton = document.getElementById("leaveButton");
     const imageInput = document.getElementById("imageInput");
     const imagePreview = document.getElementById("imagePreview");
@@ -45,6 +49,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     let token = null;
     let socketId = null;
+    let guestScreenProtectionEnabled = false;
     let replyingTo = null;
     let vaultUnlocked = false;
     let activeVaultId = null;
@@ -57,7 +62,23 @@ document.addEventListener("DOMContentLoaded", () => {
     let voiceBlob = null;
     let voicePreviewUrl = null;
 
+    function updateScreenShield() {
+        const shouldShield =
+            guestScreenProtectionEnabled &&
+            !conversationPanel.classList.contains("hidden") &&
+            (document.hidden || !document.hasFocus());
+
+        screenShield.classList.toggle("hidden", !shouldShield);
+        screenShield.setAttribute("aria-hidden", String(!shouldShield));
+    }
+
+    window.addEventListener("blur", updateScreenShield);
+    window.addEventListener("focus", updateScreenShield);
+    document.addEventListener("visibilitychange", updateScreenShield);
+
     function showEnded() {
+        guestScreenProtectionEnabled = false;
+        updateScreenShield();
         loginPanel.classList.add("hidden");
         conversationPanel.classList.add("hidden");
         endedPanel.classList.remove("hidden");
@@ -111,6 +132,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (message.type === "files") {
             replyPreviewContent.textContent = "📷 Foto";
+        } else if (message.type === "sticker") {
+            replyPreviewContent.textContent = "Figurinha";
         } else {
             replyPreviewContent.textContent =
                 (message.content || "Mensagem").slice(0, 120);
@@ -224,6 +247,8 @@ document.addEventListener("DOMContentLoaded", () => {
                     message.replyTo.fileCount === 1
                         ? "📷 Foto"
                         : `📷 ${message.replyTo.fileCount} fotos`;
+            } else if (message.replyTo.type === "sticker") {
+                preview.textContent = "Figurinha";
             } else {
                 preview.textContent = message.replyTo.content || "Mensagem";
             }
@@ -254,6 +279,116 @@ document.addEventListener("DOMContentLoaded", () => {
         });
         item.appendChild(replyButton);
 
+        if (message.sender === socketId) {
+            const actions = document.createElement("div");
+            actions.className = "message-actions";
+
+            const menuButton = document.createElement("button");
+            menuButton.type = "button";
+            menuButton.className = "message-actions-trigger";
+            menuButton.textContent = "⌄";
+            menuButton.setAttribute("aria-label", "Mais opções");
+            menuButton.setAttribute("aria-haspopup", "true");
+            menuButton.setAttribute("aria-expanded", "false");
+
+            const menu = document.createElement("div");
+            menu.className = "message-actions-menu";
+            menu.setAttribute("role", "menu");
+            menu.hidden = true;
+
+            const closeOtherMenus = () => {
+                document.querySelectorAll(".message-actions-menu").forEach(openMenu => {
+                    if (openMenu === menu) return;
+                    openMenu.hidden = true;
+                    openMenu.previousElementSibling.setAttribute("aria-expanded", "false");
+                });
+            };
+
+            const openMenu = () => {
+                closeOtherMenus();
+                menu.hidden = false;
+                menuButton.setAttribute("aria-expanded", "true");
+            };
+
+            menuButton.addEventListener("click", () => {
+                const isOpening = menu.hidden;
+                if (isOpening) {
+                    openMenu();
+                } else {
+                    menu.hidden = true;
+                    menuButton.setAttribute("aria-expanded", "false");
+                }
+            });
+
+            actions.addEventListener("keydown", (event) => {
+                if (event.key === "Escape" && !menu.hidden) {
+                    menu.hidden = true;
+                    menuButton.setAttribute("aria-expanded", "false");
+                    menuButton.focus();
+                }
+            });
+
+            const deleteButton = document.createElement("button");
+            deleteButton.type = "button";
+            deleteButton.className = "message-actions-item delete-button";
+            deleteButton.textContent = "Apagar para todos";
+            deleteButton.setAttribute("role", "menuitem");
+            deleteButton.addEventListener("click", () => {
+                menu.hidden = true;
+                menuButton.setAttribute("aria-expanded", "false");
+                if (!window.confirm("Apagar esta mensagem para todos?")) return;
+
+                socket.emit("delete-message", {
+                    messageId: message.id
+                }, (response) => {
+                    if (!response.success) {
+                        showChatError(response.message || "Não foi possível apagar.");
+                    }
+                });
+            });
+            menu.appendChild(deleteButton);
+            actions.append(menuButton, menu);
+            item.prepend(actions);
+
+            let pressTimer = null;
+            let suppressClick = false;
+            let suppressClickTimer = null;
+
+            item.addEventListener("pointerdown", (event) => {
+                if (
+                    event.button !== 0 ||
+                    event.target.closest(".message-actions, button, audio, video")
+                ) {
+                    return;
+                }
+
+                closeOtherMenus();
+                pressTimer = setTimeout(() => {
+                    suppressClick = true;
+                    openMenu();
+                    suppressClickTimer = setTimeout(() => {
+                        suppressClick = false;
+                    }, 1000);
+                }, 550);
+            });
+
+            const cancelLongPress = () => {
+                clearTimeout(pressTimer);
+                pressTimer = null;
+            };
+
+            item.addEventListener("pointerup", cancelLongPress);
+            item.addEventListener("pointercancel", cancelLongPress);
+            item.addEventListener("pointerleave", cancelLongPress);
+            item.addEventListener("click", (event) => {
+                if (!suppressClick || event.target.closest(".message-actions")) return;
+                event.preventDefault();
+                event.stopPropagation();
+                suppressClick = false;
+                clearTimeout(suppressClickTimer);
+            }, true);
+        }
+
         if (message.type === "files" && Array.isArray(message.files)) {
             for (const file of message.files) {
                 const link = document.createElement("a");
@@ -278,12 +413,28 @@ document.addEventListener("DOMContentLoaded", () => {
                     const image = document.createElement("img");
                     image.src = messageMediaUrl(file);
                     image.alt = "Imagem compartilhada";
-                    image.style.maxWidth = "220px";
-                    image.style.maxHeight = "220px";
+                    image.style.maxWidth = "170px";
+                    image.style.maxHeight = "170px";
                     image.style.borderRadius = "8px";
                     link.appendChild(image);
                 }
                 item.appendChild(link);
+            }
+        } else if (message.type === "sticker") {
+            const sticker = document.createElement("div");
+            sticker.className = "sticker-message";
+            sticker.textContent = message.sticker;
+            sticker.setAttribute("aria-label", "Figurinha");
+            item.appendChild(sticker);
+
+            if (message.timestamp) {
+                const time = document.createElement("span");
+                time.className = "message-time";
+                time.textContent = new Date(message.timestamp).toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit"
+                });
+                item.appendChild(time);
             }
         } else {
             const content = document.createElement("div");
@@ -332,8 +483,15 @@ document.addEventListener("DOMContentLoaded", () => {
     socket.on("room-joined", (data) => {
         token = data.token;
         socketId = data.socketId;
+        guestScreenProtectionEnabled = !data.isOwner;
+        leaveButton.textContent = data.isOwner
+            ? "Encerrar conversa"
+            : "Sair da conversa";
+        chatHeader.classList.toggle("hidden", !data.isOwner);
+        participantsCount.classList.toggle("hidden", !data.isOwner);
         loginPanel.classList.add("hidden");
         conversationPanel.classList.remove("hidden");
+        updateScreenShield();
         participantsCount.textContent = `${data.participants} / 2 participantes`;
         messages.innerHTML = "";
         for (const message of data.history || []) {
@@ -362,11 +520,61 @@ document.addEventListener("DOMContentLoaded", () => {
         participantsCount.textContent = `${data.participants} / 2 participantes`;
     });
 
-    socket.on("participant-disconnected", (data) => {
-        connectionStatus.textContent = data.message || "Participante desconectado";
+    socket.on("participant-left", (data) => {
+        participantsCount.textContent = `${data.participants} / 2 participantes`;
+        showChatError("Um convidado saiu da conversa.");
     });
 
     socket.on("new-message", renderMessage);
+    socket.on("message-deleted", (data) => {
+        const deleted = messages.querySelector(
+            `[data-message-id="${CSS.escape(data.messageId)}"]`
+        );
+        deleted?.remove();
+        clearChatError();
+    });
+
+    document.addEventListener("click", (event) => {
+        if (event.target.closest(".message, .sticker-control")) return;
+
+        document.querySelectorAll(".message-actions-menu").forEach(menu => {
+            menu.hidden = true;
+            menu.previousElementSibling.setAttribute("aria-expanded", "false");
+        });
+        stickerPicker.classList.add("hidden");
+        stickerButton.setAttribute("aria-expanded", "false");
+    });
+
+    stickerButton.addEventListener("click", () => {
+        const isOpening = stickerPicker.classList.contains("hidden");
+        stickerPicker.classList.toggle("hidden", !isOpening);
+        stickerButton.setAttribute("aria-expanded", String(isOpening));
+    });
+
+    stickerControl.addEventListener("click", (event) => {
+        const stickerButtonOption = event.target.closest("[data-sticker]");
+        if (!stickerButtonOption) return;
+
+        socket.emit("send-sticker", {
+            sticker: stickerButtonOption.dataset.sticker
+        }, (response) => {
+            if (!response.success) {
+                showChatError(response.message || "Não foi possível enviar a figurinha.");
+            } else {
+                clearChatError();
+                stickerPicker.classList.add("hidden");
+                stickerButton.setAttribute("aria-expanded", "false");
+            }
+        });
+    });
+
+    stickerControl.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && !stickerPicker.classList.contains("hidden")) {
+            stickerPicker.classList.add("hidden");
+            stickerButton.setAttribute("aria-expanded", "false");
+            stickerButton.focus();
+        }
+    });
     socket.on("conversation-ending", showEnded);
     socket.on("conversation-destroyed", showEnded);
     socket.on("vault-file-added", (data) => {
@@ -399,14 +607,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 }
             }
         }
-    });
-
-    socket.on("disconnect", () => {
-        connectionStatus.textContent = "Reconectando...";
-    });
-
-    socket.on("connect", () => {
-        connectionStatus.textContent = "Conectado";
     });
 
     messageForm.addEventListener("submit", (event) => {
@@ -548,6 +748,18 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         }
 
+        if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+            showChatError(
+                "O microfone exige HTTPS. No celular, abra a conversa por uma conexão segura."
+            );
+            return;
+        }
+
+        if (typeof MediaRecorder === "undefined") {
+            showChatError("Este navegador não oferece suporte à gravação de áudio.");
+            return;
+        }
+
         voiceButton.disabled = true;
         let recordingStream;
         try {
@@ -562,7 +774,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 options.mimeType = "audio/mp4";
             }
 
-            const recorder = new MediaRecorder(stream, options);
+            const recorder = new MediaRecorder(recordingStream, options);
             mediaRecorder = recorder;
             voiceChunks = [];
             voiceSeconds = 0;
@@ -728,7 +940,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
     leaveButton.addEventListener("click", () => {
         socket.emit("leave-room", (response) => {
-            if (response.success) showEnded();
+            if (!response.success) return;
+
+            if (response.left) {
+                window.location.assign("/");
+            } else {
+                showEnded();
+            }
         });
     });
 });

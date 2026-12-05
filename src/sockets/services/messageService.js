@@ -6,6 +6,20 @@ const roomManager = require("./roomManager");
 // =====================================
 
 const MAX_MESSAGE_LENGTH = 5000;
+const STICKERS = Object.freeze({
+    happy: "😄",
+    love: "😍",
+    laugh: "😂",
+    hug: "🥰",
+    cool: "😎",
+    wink: "😉",
+    wow: "😮",
+    sad: "😢",
+    angry: "😡",
+    party: "🥳",
+    wave: "👋",
+    heart: "❤️"
+});
 
 // =====================================
 // VALIDAR MENSAGEM
@@ -87,6 +101,36 @@ function createMessage(roomCode, socketId, text, replyToId) {
     return message;
 }
 
+function createStickerMessage(roomCode, socketId, stickerKey) {
+    const room = roomManager.getRoom(roomCode);
+
+    if (!room || !room.active) {
+        throw new Error("Conversa não encontrada.");
+    }
+
+    const participant = room.participants.get(socketId);
+
+    if (!participant || !participant.connected) {
+        throw new Error("Você não está autorizado nesta conversa.");
+    }
+
+    if (!Object.prototype.hasOwnProperty.call(STICKERS, stickerKey)) {
+        throw new Error("Figurinha inválida.");
+    }
+
+    const sticker = STICKERS[stickerKey];
+    const message = {
+        id: require("crypto").randomUUID(),
+        sender: socketId,
+        type: "sticker",
+        sticker,
+        timestamp: Date.now()
+    };
+
+    roomManager.addMessage(roomCode, message);
+    return message;
+}
+
 // =====================================
 // HISTÓRICO TEMPORÁRIO
 // =====================================
@@ -114,6 +158,7 @@ function getMessages(roomCode, socketId) {
 
 module.exports = {
     createMessage,
+    createStickerMessage,
     getMessages,
     validateMessage
 };

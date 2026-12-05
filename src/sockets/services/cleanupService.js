@@ -20,6 +20,27 @@ if (!fs.existsSync(UPLOAD_DIR)) {
 // LIMPAR ARQUIVOS DE UMA SALA
 // =====================================
 
+function cleanFiles(roomCode, filenames) {
+    if (!roomCode || !Array.isArray(filenames)) return;
+
+    for (const filename of filenames) {
+        if (
+            typeof filename !== "string" ||
+            filename.includes("..") ||
+            filename.includes("/") ||
+            filename.includes("\\") ||
+            !filename.startsWith(`${roomCode}_`)
+        ) {
+            continue;
+        }
+
+        const filePath = path.join(UPLOAD_DIR, filename);
+        if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+            fs.unlinkSync(filePath);
+        }
+    }
+}
+
 function cleanRoomFiles(roomCode) {
 
     if (!roomCode) {
@@ -102,5 +123,6 @@ function cleanAllFiles() {
 
 module.exports = {
     cleanRoomFiles,
+    cleanFiles,
     cleanAllFiles
 };
