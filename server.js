@@ -18,6 +18,10 @@ app.disable("x-powered-by");
 
 const io = new Server(server, {
     maxHttpBufferSize: 5 * 1024 * 1024,
+    pingInterval: 10000,
+    pingTimeout: 20000,
+    transports: ["websocket", "polling"],
+    allowUpgrades: true,
     cors: {
         origin: false
     }

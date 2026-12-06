@@ -42,7 +42,8 @@ function configureChatSocket(io) {
                 const room = roomManager.joinRoom(
                     roomCode,
                     socket.id,
-                    password
+                    password,
+                    data.sessionToken
                 );
 
                 socket.join(roomCode);
@@ -51,6 +52,7 @@ function configureChatSocket(io) {
 
                 const participant = room.participants.get(socket.id);
                 participant.token = security.generateToken();
+                participant.sessionToken = participant.token;
 
                 // Histórico temporário
                 const history = messageService.getMessages(
@@ -95,6 +97,20 @@ function configureChatSocket(io) {
 
             }
 
+        });
+
+        // =================================
+        // INDICADOR DE DIGITAÇÃO
+        // =================================
+
+        socket.on("typing", (payload) => {
+            const roomCode = socketRooms.get(socket.id);
+            if (!roomCode) return;
+
+            socket.to(roomCode).emit("participant-typing", {
+                isTyping: payload?.isTyping === true,
+                socketId: socket.id
+            });
         });
 
         // =================================
@@ -445,6 +461,11 @@ function configureChatSocket(io) {
                 return;
             }
 
+            socket.to(roomCode).emit("participant-typing", {
+                isTyping: false,
+                socketId: socket.id
+            });
+
             socketRooms.delete(socket.id);
 
             socket.leave(roomCode);
@@ -486,6 +507,10 @@ function configureChatSocket(io) {
             const roomCode = socketRooms.get(socket.id);
 
             if (roomCode) {
+                socket.to(roomCode).emit("participant-typing", {
+                    isTyping: false,
+                    socketId: socket.id
+                });
 
                 socketRooms.delete(socket.id);
                 const isOwner = roomManager.isRoomOwner(roomCode, socket.id);

@@ -1,7 +1,13 @@
 "use strict";
 
 document.addEventListener("DOMContentLoaded", () => {
-    const socket = io();
+    const socket = io({
+        reconnection: true,
+        reconnectionAttempts: Infinity,
+        reconnectionDelay: 500,
+        reconnectionDelayMax: 5000,
+        timeout: 20000
+    });
     const roomCode = new URLSearchParams(window.location.search).get("room");
 
     const chatHeader = document.querySelector(".chat-header");
@@ -14,6 +20,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const loginError = document.getElementById("loginError");
     const messageForm = document.getElementById("messageForm");
     const messageInput = document.getElementById("messageInput");
+    const typingIndicator = document.getElementById("typingIndicator");
     const stickerControl = document.querySelector(".sticker-control");
     const stickerButton = document.getElementById("stickerButton");
     const stickerPicker = document.getElementById("stickerPicker");
@@ -35,6 +42,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const sendVoiceButton = document.getElementById("sendVoiceButton");
     const cancelVoiceButton = document.getElementById("cancelVoiceButton");
     const vaultButton = document.getElementById("vaultButton");
+    const attachmentButton = document.getElementById("attachmentButton");
     const vaultModal = document.getElementById("vaultModal");
     const closeVaultModal = document.getElementById("closeVaultModal");
     const vaultLockedView = document.getElementById("vaultLockedView");
@@ -61,6 +69,88 @@ document.addEventListener("DOMContentLoaded", () => {
     let voiceTimer = null;
     let voiceBlob = null;
     let voicePreviewUrl = null;
+    let typingStopTimer = null;
+    let isTyping = false;
+    const sessionPasswordKey = `anthropic-room-password:${roomCode}`;
+    const sessionTokenKey = `anthropic-room-token:${roomCode}`;
+
+    const micIcon = `
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="9" y="3" width="6" height="11" rx="3"></rect>
+            <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6"></path>
+        </svg>`;
+    const sendIcon = `
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 12h15M13 6l6 6-6 6"></path>
+        </svg>`;
+
+    messageInput.addEventListener("input", () => {
+        const hasText = messageInput.value.trim().length > 0;
+        voiceButton.classList.toggle("send-mode", hasText);
+        voiceButton.innerHTML = hasText ? sendIcon : micIcon;
+        voiceButton.title = hasText ? "Enviar mensagem" : "Gravar áudio de voz";
+        voiceButton.setAttribute(
+            "aria-label",
+            hasText ? "Enviar mensagem" : "Gravar áudio de voz"
+        );
+
+        if (hasText) {
+            if (!isTyping) {
+                isTyping = true;
+                socket.emit("typing", { isTyping: true });
+            }
+            clearTimeout(typingStopTimer);
+            typingStopTimer = setTimeout(stopTyping, 1400);
+        } else {
+            stopTyping();
+        }
+    });
+
+    function stopTyping() {
+        clearTimeout(typingStopTimer);
+        typingStopTimer = null;
+        if (!isTyping) return;
+        isTyping = false;
+        socket.emit("typing", { isTyping: false });
+    }
+
+    messageInput.addEventListener("blur", stopTyping);
+
+    function rejoinRoom() {
+        const password = sessionStorage.getItem(sessionPasswordKey);
+        const sessionToken = sessionStorage.getItem(sessionTokenKey);
+        if (!roomCode || !password) return;
+
+        socket.emit("join-room", {
+            roomCode,
+            password,
+            sessionToken
+        }, (response) => {
+            if (!response.success) {
+                showChatError(response.message || "Não foi possível reconectar.");
+            } else {
+                clearChatError();
+            }
+        });
+    }
+
+    socket.on("connect", () => {
+        if (socketId || sessionStorage.getItem(sessionPasswordKey)) {
+            rejoinRoom();
+        }
+    });
+
+    socket.on("disconnect", (reason) => {
+        if (reason !== "io client disconnect") {
+            showChatError("Conexão perdida. Tentando reconectar...");
+        }
+    });
+
+    socket.on("connect_error", (error) => {
+        showChatError(error.message
+            ? `Erro de conexão: ${error.message}`
+            : "Não foi possível conectar ao servidor.");
+    });
 
     function updateScreenShield() {
         const shouldShield =
@@ -469,10 +559,12 @@ document.addEventListener("DOMContentLoaded", () => {
             loginError.textContent = "Link de conversa inválido.";
             return;
         }
+        sessionStorage.setItem(sessionPasswordKey, roomPassword.value);
 
         socket.emit("join-room", {
             roomCode,
-            password: roomPassword.value
+            password: roomPassword.value,
+            sessionToken: sessionStorage.getItem(sessionTokenKey)
         }, (response) => {
             if (!response.success) {
                 loginError.textContent = response.message || "Não foi possível entrar.";
@@ -483,6 +575,7 @@ document.addEventListener("DOMContentLoaded", () => {
     socket.on("room-joined", (data) => {
         token = data.token;
         socketId = data.socketId;
+        sessionStorage.setItem(sessionTokenKey, data.token);
         guestScreenProtectionEnabled = !data.isOwner;
         leaveButton.textContent = data.isOwner
             ? "Encerrar conversa"
@@ -518,11 +611,23 @@ document.addEventListener("DOMContentLoaded", () => {
 
     socket.on("participant-joined", (data) => {
         participantsCount.textContent = `${data.participants} / 2 participantes`;
+        typingIndicator.classList.add("hidden");
+        clearChatError();
     });
 
     socket.on("participant-left", (data) => {
         participantsCount.textContent = `${data.participants} / 2 participantes`;
+        typingIndicator.classList.add("hidden");
         showChatError("Um convidado saiu da conversa.");
+    });
+
+    socket.on("participant-disconnected", (data) => {
+        showChatError(data.message || "Uma pessoa perdeu a conexão. Aguardando reconexão...");
+    });
+
+    socket.on("participant-typing", (data) => {
+        if (data.socketId === socketId) return;
+        typingIndicator.classList.toggle("hidden", data.isTyping !== true);
     });
 
     socket.on("new-message", renderMessage);
@@ -613,6 +718,7 @@ document.addEventListener("DOMContentLoaded", () => {
         event.preventDefault();
         const content = messageInput.value.trim();
         if (!content) return;
+        stopTyping();
 
         socket.emit("send-message", {
             text: content,
@@ -623,6 +729,9 @@ document.addEventListener("DOMContentLoaded", () => {
             } else {
                 clearChatError();
                 messageInput.value = "";
+                voiceButton.classList.remove("send-mode");
+                voiceButton.innerHTML = micIcon;
+                voiceButton.title = "Gravar áudio de voz";
                 clearReply();
             }
         });
@@ -738,11 +847,16 @@ document.addEventListener("DOMContentLoaded", () => {
         clearInterval(voiceTimer);
         voiceTimer = null;
         voiceButton.classList.remove("recording");
-        voiceButton.textContent = "🎤";
+        voiceButton.innerHTML = micIcon;
         voiceButton.title = "Gravar áudio de voz";
     }
 
     voiceButton.addEventListener("click", async () => {
+        if (voiceButton.classList.contains("send-mode")) {
+            messageForm.requestSubmit();
+            return;
+        }
+
         if (mediaRecorder && mediaRecorder.state === "recording") {
             stopVoiceRecording();
             return;
@@ -844,6 +958,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     vaultButton.addEventListener("click", openVaultModal);
+    attachmentButton.addEventListener("click", openVaultModal);
     closeVaultModal.addEventListener("click", closeVault);
     vaultModal.addEventListener("click", (event) => {
         if (event.target === vaultModal) closeVault();
@@ -943,8 +1058,12 @@ document.addEventListener("DOMContentLoaded", () => {
             if (!response.success) return;
 
             if (response.left) {
+                sessionStorage.removeItem(sessionPasswordKey);
+                sessionStorage.removeItem(sessionTokenKey);
                 window.location.assign("/");
             } else {
+                sessionStorage.removeItem(sessionPasswordKey);
+                sessionStorage.removeItem(sessionTokenKey);
                 showEnded();
             }
         });

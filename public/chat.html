@@ -114,6 +114,14 @@
 
                 </div>
 
+                <div id="typingIndicator" class="typing-indicator hidden"
+                    role="status" aria-live="polite">
+                    <span>Digitando</span>
+                    <span class="typing-dots" aria-hidden="true">
+                        <i></i><i></i><i></i>
+                    </span>
+                </div>
+
                 <!-- PRÉVIA DE IMAGEM -->
 
                 <div id="imagePreview" class="image-preview hidden">
@@ -155,35 +163,60 @@
                         🔒
                     </button>
 
-                    <label for="imageInput" class="attachment-button"
-                        title="Enviar fotos">
-                        +
-                    </label>
-
-                    <div class="sticker-control">
-                        <button type="button" id="stickerButton" class="sticker-button"
-                            aria-label="Abrir figurinhas" aria-expanded="false"
-                            aria-controls="stickerPicker" title="Enviar figurinha">
-                            ✨
-                        </button>
-                        <div id="stickerPicker" class="sticker-picker hidden"
-                            role="group" aria-label="Escolha uma figurinha">
-                            <strong>Figurinhas</strong>
-                            <div class="sticker-grid">
-                                <button type="button" data-sticker="happy" aria-label="Feliz">😄</button>
-                                <button type="button" data-sticker="love" aria-label="Apaixonado">😍</button>
-                                <button type="button" data-sticker="laugh" aria-label="Rindo">😂</button>
-                                <button type="button" data-sticker="hug" aria-label="Carinho">🥰</button>
-                                <button type="button" data-sticker="cool" aria-label="Legal">😎</button>
-                                <button type="button" data-sticker="wink" aria-label="Piscadinha">😉</button>
-                                <button type="button" data-sticker="wow" aria-label="Surpreso">😮</button>
-                                <button type="button" data-sticker="sad" aria-label="Triste">😢</button>
-                                <button type="button" data-sticker="angry" aria-label="Bravo">😡</button>
-                                <button type="button" data-sticker="party" aria-label="Comemorando">🥳</button>
-                                <button type="button" data-sticker="wave" aria-label="Oi">👋</button>
-                                <button type="button" data-sticker="heart" aria-label="Coração">❤️</button>
+                    <div class="message-composer">
+                        <div class="sticker-control">
+                            <button type="button" id="stickerButton" class="sticker-button"
+                                aria-label="Abrir figurinhas" aria-expanded="false"
+                                aria-controls="stickerPicker" title="Enviar figurinha">
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="8.5"></circle>
+                                    <circle cx="9" cy="10" r=".8"></circle>
+                                    <circle cx="15" cy="10" r=".8"></circle>
+                                    <path d="M8.3 14c1.9 2 5.5 2 7.4 0"></path>
+                                </svg>
+                            </button>
+                            <div id="stickerPicker" class="sticker-picker hidden"
+                                role="group" aria-label="Escolha uma figurinha">
+                                <strong>Figurinhas</strong>
+                                <div class="sticker-grid">
+                                    <button type="button" data-sticker="happy" aria-label="Feliz">😄</button>
+                                    <button type="button" data-sticker="love" aria-label="Apaixonado">😍</button>
+                                    <button type="button" data-sticker="laugh" aria-label="Rindo">😂</button>
+                                    <button type="button" data-sticker="hug" aria-label="Carinho">🥰</button>
+                                    <button type="button" data-sticker="cool" aria-label="Legal">😎</button>
+                                    <button type="button" data-sticker="wink" aria-label="Piscadinha">😉</button>
+                                    <button type="button" data-sticker="wow" aria-label="Surpreso">😮</button>
+                                    <button type="button" data-sticker="sad" aria-label="Triste">😢</button>
+                                    <button type="button" data-sticker="angry" aria-label="Bravo">😡</button>
+                                    <button type="button" data-sticker="party" aria-label="Comemorando">🥳</button>
+                                    <button type="button" data-sticker="wave" aria-label="Oi">👋</button>
+                                    <button type="button" data-sticker="heart" aria-label="Coração">❤️</button>
+                                </div>
                             </div>
                         </div>
+
+                        <input
+                            type="text"
+                            id="messageInput"
+                            placeholder="Type a message"
+                            maxlength="5000"
+                            autocomplete="off"
+                        >
+
+                        <button type="button" id="attachmentButton" class="attachment-button"
+                            title="Abrir cofre secreto" aria-label="Abrir cofre secreto">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="m8.3 12.6 6.8-6.8a3.2 3.2 0 0 1 4.5 4.5l-8.3 8.3a4.8 4.8 0 0 1-6.8-6.8l8.1-8.1"></path>
+                            </svg>
+                        </button>
+
+                        <label for="imageInput" class="camera-button"
+                            title="Enviar foto" aria-label="Enviar foto">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M4 8.5h3l1.3-2h7.4l1.3 2h3v10H4z"></path>
+                                <circle cx="12" cy="13.5" r="3.2"></circle>
+                            </svg>
+                        </label>
                     </div>
 
                     <input
@@ -194,17 +227,12 @@
                         hidden
                     >
 
-                    <input
-                        type="text"
-                        id="messageInput"
-                        placeholder="Digite sua mensagem..."
-                        maxlength="5000"
-                        autocomplete="off"
-                    >
-
                     <button type="button" id="voiceButton" class="voice-button"
                         title="Gravar áudio de voz" aria-label="Gravar áudio de voz">
-                        🎤
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <rect x="9" y="3" width="6" height="11" rx="3"></rect>
+                            <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6"></path>
+                        </svg>
                     </button>
 
                     <button type="submit" id="sendButton">

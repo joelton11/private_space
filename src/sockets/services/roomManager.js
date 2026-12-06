@@ -7,7 +7,7 @@ const rooms = new Map();
 // Configurações
 const MAX_PARTICIPANTS = 2;
 const MAX_VAULTS = 2;
-const RECONNECT_TIME = 30 * 1000;
+const RECONNECT_TIME = 60 * 1000;
 
 // =====================================
 // GERAR CÓDIGOS E SENHAS
@@ -119,7 +119,7 @@ function getRoom(roomCode) {
 // ENTRAR NA SALA
 // =====================================
 
-function joinRoom(roomCode, socketId, password) {
+function joinRoom(roomCode, socketId, password, sessionToken = null) {
 
     const room = getRoom(roomCode);
 
@@ -133,6 +133,28 @@ function joinRoom(roomCode, socketId, password) {
 
     if (room.participants.has(socketId)) {
         return room;
+    }
+
+    if (sessionToken) {
+        for (const [oldSocketId, participant] of room.participants.entries()) {
+            if (participant.sessionToken === sessionToken) {
+                if (participant.reconnectTimer) {
+                    clearTimeout(participant.reconnectTimer);
+                    participant.reconnectTimer = null;
+                }
+                room.participants.delete(oldSocketId);
+                if (room.ownerSocketId === oldSocketId) {
+                    room.ownerSocketId = socketId;
+                }
+                room.participants.set(socketId, {
+                    ...participant,
+                    socketId,
+                    connected: true,
+                    reconnectTimer: null
+                });
+                return room;
+            }
+        }
     }
 
     if (room.cleanupTimer) {
@@ -192,18 +214,30 @@ function leaveRoom(roomCode, socketId, onCleanup) {
 
     if (!participant) return;
 
-    if (room.ownerSocketId === socketId) {
-        participant.connected = false;
+    participant.connected = false;
 
+    if (participant.reconnectTimer) {
+        clearTimeout(participant.reconnectTimer);
+    }
+
+    participant.reconnectTimer = setTimeout(() => {
+        const currentRoom = getRoom(roomCode);
+        if (!currentRoom) return;
+
+        const currentParticipant = currentRoom.participants.get(socketId);
+        if (currentParticipant?.connected) return;
+
+        if (currentRoom.ownerSocketId === socketId) {
+            destroyRoom(roomCode, onCleanup);
+        } else {
+            currentRoom.participants.delete(socketId);
+        }
+    }, RECONNECT_TIME);
+
+    if (room.ownerSocketId === socketId) {
         if (room.cleanupTimer) {
             clearTimeout(room.cleanupTimer);
         }
-
-        room.cleanupTimer = setTimeout(() => {
-            destroyRoom(roomCode, onCleanup);
-        }, RECONNECT_TIME);
-    } else {
-        room.participants.delete(socketId);
     }
 }
 
