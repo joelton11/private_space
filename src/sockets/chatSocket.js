@@ -28,7 +28,7 @@ function configureChatSocket(io) {
 
             try {
 
-                const { roomCode, password } = data || {};
+                const { roomCode, password, keyVerifier } = data || {};
 
                 if (!roomCode || !password) {
                     throw new Error("Informe o código e a senha.");
@@ -43,7 +43,8 @@ function configureChatSocket(io) {
                     roomCode,
                     socket.id,
                     password,
-                    data.sessionToken
+                    data.sessionToken,
+                    keyVerifier
                 );
 
                 socket.join(roomCode);
@@ -127,16 +128,11 @@ function configureChatSocket(io) {
                     throw new Error("Você não está em uma conversa.");
                 }
 
-                const text = typeof payload === "string" ? payload : payload?.text;
-                const replyToId = typeof payload === "object"
-                    ? payload.replyToId
-                    : null;
-
-                const message = messageService.createMessage(
+                const message = messageService.createEncryptedMessage(
                     roomCode,
                     socket.id,
-                    text,
-                    replyToId
+                    payload?.envelope,
+                    payload?.files || []
                 );
 
                 io.to(roomCode).emit("new-message", message);
@@ -146,115 +142,6 @@ function configureChatSocket(io) {
                         success: true,
                         message
                     });
-                }
-
-            } catch (error) {
-
-                if (typeof callback === "function") {
-                    callback({
-                        success: false,
-                        message: error.message
-                    });
-                }
-
-            }
-
-        });
-
-        socket.on("send-sticker", (payload, callback) => {
-            try {
-                const roomCode = socketRooms.get(socket.id);
-
-                if (!roomCode) {
-                    throw new Error("Você não está em uma conversa.");
-                }
-
-                const message = messageService.createStickerMessage(
-                    roomCode,
-                    socket.id,
-                    payload?.sticker
-                );
-
-                io.to(roomCode).emit("new-message", message);
-                callback?.({ success: true, message });
-            } catch (error) {
-                callback?.({ success: false, message: error.message });
-            }
-        });
-
-        // =================================
-        // ENVIAR IMAGENS
-        // =================================
-
-        socket.on("send-files", (payload, callback) => {
-
-            try {
-
-                const roomCode = socketRooms.get(socket.id);
-
-                if (!roomCode) {
-                    throw new Error("Você não está em uma conversa.");
-                }
-
-                const files = typeof payload === "object" ? payload.files : payload;
-                const replyToId = typeof payload === "object"
-                    ? payload.replyToId
-                    : null;
-
-                if (!Array.isArray(files) || files.length === 0) {
-                    throw new Error("Nenhum arquivo foi enviado.");
-                }
-
-                if (files.length > 5) {
-                    throw new Error("Máximo de 5 imagens por envio.");
-                }
-
-                const validFiles = files.filter(file =>
-                    file &&
-                    typeof file.filename === "string" &&
-                    typeof file.url === "string" &&
-                    file.url.startsWith(`/api/files/${roomCode}/`)
-                );
-
-                if (validFiles.length !== files.length) {
-                    throw new Error("Arquivo inválido.");
-                }
-
-                const room = roomManager.getRoom(roomCode);
-                let replyTo = null;
-
-                if (replyToId) {
-                    const original = room.messages.find(message =>
-                        message.id === replyToId
-                    );
-
-                    if (!original) {
-                        throw new Error("A mensagem respondida não foi encontrada.");
-                    }
-
-                    replyTo = {
-                        id: original.id,
-                        sender: original.sender,
-                        type: original.type,
-                        content: original.content || null,
-                        fileCount: Array.isArray(original.files) ? original.files.length : 0
-                    };
-                }
-
-                const message = {
-                    id: require("crypto").randomUUID(),
-                    sender: socket.id,
-                    type: "files",
-                    files: validFiles,
-                    replyTo,
-                    timestamp: Date.now()
-                };
-
-                roomManager.addMessage(roomCode, message);
-                io.to(roomCode).emit("new-message", message);
-
-                if (typeof callback === "function") {
-                    callback({ success: true, message });
                 }
 
             } catch (error) {
@@ -376,25 +263,38 @@ function configureChatSocket(io) {
                     throw new Error("Desbloqueie o cofre primeiro.");
                 }
 
-                const files = Array.isArray(payload?.files) ? payload.files : [];
-                if (files.length === 0) {
+                const submittedFiles = Array.isArray(payload?.files) ? payload.files : [];
+                if (submittedFiles.length === 0) {
                     throw new Error("Nenhum arquivo foi enviado.");
                 }
+                if (submittedFiles.length > 5) {
+                    throw new Error("Máximo de 5 arquivos por envio.");
+                }
 
-                for (const file of files) {
+                const files = submittedFiles.map(file => {
                     if (
+                        !file ||
                         typeof file.filename !== "string" ||
-                        typeof file.url !== "string" ||
+                        !file.filename.startsWith(`${roomCode}_`) ||
+                        !/^[a-f0-9-]{36}\.bin$/i.test(
+                            file.filename.slice(roomCode.length + 1)
+                        ) ||
                         file.url !== `/api/files/secret/${roomCode}/${vaultId}/${file.filename}`
                     ) {
                         throw new Error("Arquivo inválido.");
                     }
-                }
+                    return {
+                        filename: file.filename,
+                        url: file.url,
+                        envelope: messageService.validateEncryptedEnvelope(file.envelope)
+                    };
+                });
 
                 vault.files.push(...files);
                 for (const [participantId, roomParticipant] of room.participants) {
                     if (
                         roomParticipant.connected &&
+                        participantId !== socket.id &&
                         roomParticipant.unlockedVaults.has(vaultId)
                     ) {
                         io.to(participantId).emit("vault-file-added", {

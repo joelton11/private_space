@@ -88,11 +88,7 @@ router.post("/secret/:roomCode/:vaultId", (req, res, next) => {
         filename: file.filename,
         url: `/api/files/secret/${req.params.roomCode}/${req.params.vaultId}/${file.filename}`,
         size: file.size,
-        kind: file.mimetype.startsWith("audio/")
-            ? "audio"
-            : file.mimetype.startsWith("video/")
-                ? "video"
-                : "image"
+        kind: "encrypted"
     }));
 
     res.status(201).json({
@@ -150,11 +146,7 @@ router.post("/:roomCode", (req, res, next) => {
         url: `/api/files/${req.params.roomCode}/${file.filename}`,
         downloadUrl: `/api/files/${req.params.roomCode}/${file.filename}/download`,
         size: file.size,
-        kind: file.mimetype.startsWith("audio/")
-            ? "audio"
-            : file.mimetype.startsWith("video/")
-                ? "video"
-                : "image"
+        kind: "encrypted"
     }));
 
     res.status(201).json({

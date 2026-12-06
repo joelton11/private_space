@@ -2,36 +2,54 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const roomManager = require("../src/sockets/services/roomManager");
 const messageService = require("../src/sockets/services/messageService");
+const testKeyVerifier = "A".repeat(43);
 
 test("creates a room and joins two participants", () => {
-    const created = roomManager.createRoom("secret123");
+    const created = roomManager.createRoom("secret123", testKeyVerifier);
     assert.match(created.id, /^[a-f0-9]{12}$/i);
 
-    const room = roomManager.joinRoom(created.id, "socket-a", "secret123");
-    roomManager.joinRoom(created.id, "socket-b", "secret123");
+    const room = roomManager.joinRoom(created.id, "socket-a", "secret123", null, testKeyVerifier);
+    roomManager.joinRoom(created.id, "socket-b", "secret123", null, testKeyVerifier);
 
     assert.equal(room.participants.size, 2);
     roomManager.destroyRoom(created.id);
 });
 
 test("rejects incorrect passwords", () => {
-    const created = roomManager.createRoom("correct-password");
+    const created = roomManager.createRoom("correct-password", testKeyVerifier);
 
     assert.throws(
-        () => roomManager.joinRoom(created.id, "socket-a", "wrong-password"),
+        () => roomManager.joinRoom(created.id, "socket-a", "wrong-password", null, testKeyVerifier),
         /Senha incorreta/
     );
 
     roomManager.destroyRoom(created.id);
 });
 
-test("rejects a third participant", () => {
-    const created = roomManager.createRoom("secret123");
-    roomManager.joinRoom(created.id, "socket-a", "secret123");
-    roomManager.joinRoom(created.id, "socket-b", "secret123");
+test("rejects room access with a mismatched E2EE key", () => {
+    const created = roomManager.createRoom("secret123", testKeyVerifier);
 
     assert.throws(
-        () => roomManager.joinRoom(created.id, "socket-c", "secret123"),
+        () => roomManager.joinRoom(
+            created.id,
+            "socket-a",
+            "secret123",
+            null,
+            "B".repeat(43)
+        ),
+        /chave E2EE/
+    );
+
+    roomManager.destroyRoom(created.id);
+});
+
+test("rejects a third participant", () => {
+    const created = roomManager.createRoom("secret123", testKeyVerifier);
+    roomManager.joinRoom(created.id, "socket-a", "secret123", null, testKeyVerifier);
+    roomManager.joinRoom(created.id, "socket-b", "secret123", null, testKeyVerifier);
+
+    assert.throws(
+        () => roomManager.joinRoom(created.id, "socket-c", "secret123", null, testKeyVerifier),
         /duas pessoas/
     );
 
@@ -39,9 +57,9 @@ test("rejects a third participant", () => {
 });
 
 test("stores a text reply against the original message", () => {
-    const created = roomManager.createRoom("secret123");
-    roomManager.joinRoom(created.id, "socket-a", "secret123");
-    roomManager.joinRoom(created.id, "socket-b", "secret123");
+    const created = roomManager.createRoom("secret123", testKeyVerifier);
+    roomManager.joinRoom(created.id, "socket-a", "secret123", null, testKeyVerifier);
+    roomManager.joinRoom(created.id, "socket-b", "secret123", null, testKeyVerifier);
 
     const original = messageService.createMessage(
         created.id,
@@ -61,8 +79,8 @@ test("stores a text reply against the original message", () => {
 });
 
 test("rejects a reply to an unknown message", () => {
-    const created = roomManager.createRoom("secret123");
-    roomManager.joinRoom(created.id, "socket-a", "secret123");
+    const created = roomManager.createRoom("secret123", testKeyVerifier);
+    roomManager.joinRoom(created.id, "socket-a", "secret123", null, testKeyVerifier);
 
     assert.throws(
         () => messageService.createMessage(
@@ -78,8 +96,8 @@ test("rejects a reply to an unknown message", () => {
 });
 
 test("sends only catalog stickers from connected room participants", () => {
-    const created = roomManager.createRoom("secret123");
-    roomManager.joinRoom(created.id, "socket-a", "secret123");
+    const created = roomManager.createRoom("secret123", testKeyVerifier);
+    roomManager.joinRoom(created.id, "socket-a", "secret123", null, testKeyVerifier);
 
     const sticker = messageService.createStickerMessage(
         created.id,
@@ -111,8 +129,8 @@ test("sends only catalog stickers from connected room participants", () => {
 });
 
 test("validates four-digit vault PINs", () => {
-    const created = roomManager.createRoom("secret123");
-    const room = roomManager.joinRoom(created.id, "socket-a", "secret123");
+    const created = roomManager.createRoom("secret123", testKeyVerifier);
+    const room = roomManager.joinRoom(created.id, "socket-a", "secret123", null, testKeyVerifier);
 
     assert.equal(roomManager.validateVaultPin("123"), false);
     assert.equal(roomManager.validateVaultPin("1234"), true);
@@ -126,9 +144,9 @@ test("validates four-digit vault PINs", () => {
 });
 
 test("identifies the creator and removes only a participant who leaves", () => {
-    const created = roomManager.createRoom("secret123");
-    roomManager.joinRoom(created.id, "owner", "secret123");
-    roomManager.joinRoom(created.id, "guest", "secret123");
+    const created = roomManager.createRoom("secret123", testKeyVerifier);
+    roomManager.joinRoom(created.id, "owner", "secret123", null, testKeyVerifier);
+    roomManager.joinRoom(created.id, "guest", "secret123", null, testKeyVerifier);
 
     assert.equal(roomManager.isRoomOwner(created.id, "owner"), true);
     assert.equal(roomManager.isRoomOwner(created.id, "guest"), false);
@@ -140,9 +158,9 @@ test("identifies the creator and removes only a participant who leaves", () => {
 });
 
 test("allows participants to delete only their own messages", () => {
-    const created = roomManager.createRoom("secret123");
-    roomManager.joinRoom(created.id, "sender", "secret123");
-    roomManager.joinRoom(created.id, "guest", "secret123");
+    const created = roomManager.createRoom("secret123", testKeyVerifier);
+    roomManager.joinRoom(created.id, "sender", "secret123", null, testKeyVerifier);
+    roomManager.joinRoom(created.id, "guest", "secret123", null, testKeyVerifier);
 
     const textMessage = messageService.createMessage(
         created.id,

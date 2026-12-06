@@ -431,6 +431,21 @@ form input::placeholder {
     border-color: #9b454d;
 }
 
+.copy-invite-button {
+    background: #161a1f;
+    color: var(--text);
+    border: 1px solid #ffffff20;
+    border-radius: 10px;
+    padding: 11px 15px;
+    font-size: 12px;
+    transition: 0.2s ease;
+}
+
+.copy-invite-button:hover {
+    background: #20252b;
+    border-color: #ffffff40;
+}
+
 .chat-container {
     width: 100%;
     max-width: 1000px;
@@ -1530,6 +1545,11 @@ form input::placeholder {
     }
 
     .leave-button {
+        padding: 9px 10px;
+        font-size: 10px;
+    }
+
+    .copy-invite-button {
         padding: 9px 10px;
         font-size: 10px;
     }

@@ -33,12 +33,14 @@ document.addEventListener("DOMContentLoaded", () => {
         createButton.textContent = "Criando sala...";
 
         try {
+            const roomKey = E2EE.generateRoomKey();
+            const keyVerifier = await E2EE.createKeyVerifier(roomKey);
             const response = await fetch("/api/rooms/create", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json"
                 },
-                body: JSON.stringify({ password })
+                body: JSON.stringify({ password, keyVerifier })
             });
 
             const data = await response.json();
@@ -50,6 +52,7 @@ document.addEventListener("DOMContentLoaded", () => {
             }
 
             const link = new URL(data.room.link, window.location.origin);
+            link.hash = `key=${roomKey}`;
 
             roomLink.value = link.href;
             result.classList.remove("hidden");

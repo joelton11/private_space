@@ -14,6 +14,12 @@ test("password length is limited to 6-128 characters", () => {
     assert.equal(security.validatePassword("x".repeat(129)), false);
 });
 
+test("key commitments require a base64url SHA-256 digest", () => {
+    assert.equal(security.validateKeyVerifier("A".repeat(43)), true);
+    assert.equal(security.validateKeyVerifier("A".repeat(42)), false);
+    assert.equal(security.validateKeyVerifier("!".repeat(43)), false);
+});
+
 test("token generation and comparison", () => {
     const token = security.generateToken();
     assert.equal(token.length, 64);

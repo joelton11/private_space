@@ -9,18 +9,10 @@ const crypto = require("crypto");
 
 const UPLOAD_DIR = path.join(__dirname, "../../../uploads");
 
-const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
+const MAX_FILE_SIZE = 10 * 1024 * 1024 + 16;
 
 const ALLOWED_TYPES = {
-    "image/jpeg": ".jpg",
-    "image/png": ".png",
-    "image/webp": ".webp",
-    "image/gif": ".gif",
-    "video/mp4": ".mp4",
-    "video/webm": ".webm",
-    "audio/webm": ".weba",
-    "audio/ogg": ".oga",
-    "audio/mp4": ".m4a"
+    "application/octet-stream": ".bin"
 };
 
 function getAllowedExtension(mimeType) {
@@ -71,7 +63,7 @@ function fileFilter(req, file, callback) {
 
     if (!getAllowedExtension(file.mimetype)) {
         return callback(
-            new Error("Somente fotos, vídeos MP4/WEBM e áudios de voz são permitidos.")
+            new Error("Somente arquivos criptografados são aceitos.")
         );
     }
 

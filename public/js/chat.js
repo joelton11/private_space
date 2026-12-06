@@ -9,6 +9,32 @@ document.addEventListener("DOMContentLoaded", () => {
         timeout: 20000
     });
     const roomCode = new URLSearchParams(window.location.search).get("room");
+    const sessionEncryptionKey = `anthropic-room-key:${roomCode}`;
+    const fragmentKey = new URLSearchParams(window.location.hash.slice(1)).get("key");
+    if (fragmentKey) {
+        sessionStorage.setItem(sessionEncryptionKey, fragmentKey);
+    }
+    if (window.location.hash) {
+        window.history.replaceState(
+            null,
+            "",
+            `${window.location.pathname}${window.location.search}`
+        );
+    }
+
+    const encodedRoomKey = fragmentKey || sessionStorage.getItem(sessionEncryptionKey);
+    let roomKey = null;
+    let roomKeyVerifier = null;
+    let roomEnded = false;
+    const roomKeyReady = encodedRoomKey
+        ? E2EE.importRoomKey(encodedRoomKey)
+            .then(async key => {
+                const verifier = await E2EE.createKeyVerifier(encodedRoomKey);
+                roomKey = key;
+                roomKeyVerifier = verifier;
+            })
+            .catch(() => {})
+        : Promise.resolve();
 
     const chatHeader = document.querySelector(".chat-header");
     const screenShield = document.getElementById("screenShield");
@@ -27,6 +53,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const messages = document.getElementById("messages");
     const chatNotice = document.getElementById("chatNotice");
     const participantsCount = document.getElementById("participantsCount");
+    const encryptionStatus = document.getElementById("encryptionStatus");
+    const copyInviteButton = document.getElementById("copyInviteButton");
     const leaveButton = document.getElementById("leaveButton");
     const imageInput = document.getElementById("imageInput");
     const imagePreview = document.getElementById("imagePreview");
@@ -63,6 +91,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let activeVaultId = null;
     let vaultCount = 0;
     let canCreateVault = false;
+    let vaultRenderGeneration = 0;
     let mediaRecorder = null;
     let voiceChunks = [];
     let voiceSeconds = 0;
@@ -71,8 +100,21 @@ document.addEventListener("DOMContentLoaded", () => {
     let voicePreviewUrl = null;
     let typingStopTimer = null;
     let isTyping = false;
+    let messageRenderQueue = Promise.resolve();
+    const messageMediaUrls = new Set();
+    const vaultMediaUrls = new Set();
     const sessionPasswordKey = `anthropic-room-password:${roomCode}`;
     const sessionTokenKey = `anthropic-room-token:${roomCode}`;
+
+    if (!encodedRoomKey) {
+        encryptionStatus.textContent = "Convite sem chave E2EE";
+    } else {
+        roomKeyReady.then(() => {
+            encryptionStatus.textContent = roomKey
+                ? "Chave E2EE carregada"
+                : "Chave E2EE inválida";
+        });
+    }
 
     const micIcon = `
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -116,15 +158,23 @@ document.addEventListener("DOMContentLoaded", () => {
 
     messageInput.addEventListener("blur", stopTyping);
 
-    function rejoinRoom() {
+    async function rejoinRoom() {
         const password = sessionStorage.getItem(sessionPasswordKey);
         const sessionToken = sessionStorage.getItem(sessionTokenKey);
         if (!roomCode || !password) return;
+        await roomKeyReady;
+        if (!roomKey || !roomKeyVerifier) {
+            showChatError(
+                "Este convite não contém uma chave válida. Solicite o link completo novamente."
+            );
+            return;
+        }
 
         socket.emit("join-room", {
             roomCode,
             password,
-            sessionToken
+            sessionToken,
+            keyVerifier: roomKeyVerifier
         }, (response) => {
             if (!response.success) {
                 showChatError(response.message || "Não foi possível reconectar.");
@@ -167,7 +217,18 @@ document.addEventListener("DOMContentLoaded", () => {
     document.addEventListener("visibilitychange", updateScreenShield);
 
     function showEnded() {
+        roomEnded = true;
         guestScreenProtectionEnabled = false;
+        roomKey = null;
+        roomKeyVerifier = null;
+        sessionStorage.removeItem(sessionPasswordKey);
+        sessionStorage.removeItem(sessionTokenKey);
+        sessionStorage.removeItem(sessionEncryptionKey);
+        copyInviteButton.classList.add("hidden");
+        revokeMediaUrls(messageMediaUrls);
+        revokeMediaUrls(vaultMediaUrls);
+        messages.innerHTML = "";
+        vaultFiles.innerHTML = "";
         updateScreenShield();
         loginPanel.classList.add("hidden");
         conversationPanel.classList.add("hidden");
@@ -264,22 +325,156 @@ document.addEventListener("DOMContentLoaded", () => {
     function showVaultLocked() {
         vaultUnlocked = false;
         activeVaultId = null;
+        vaultRenderGeneration += 1;
+        revokeMediaUrls(vaultMediaUrls);
         vaultLockedView.classList.remove("hidden");
         vaultUnlockedView.classList.add("hidden");
         vaultFiles.innerHTML = "";
     }
 
-    function vaultMediaUrl(file) {
-        const separator = file.url.includes("?") ? "&" : "?";
-        return `${file.url}${separator}token=${encodeURIComponent(token)}`;
+    function revokeMediaUrls(urls) {
+        for (const url of urls) {
+            URL.revokeObjectURL(url);
+        }
+        urls.clear();
     }
 
-    function messageMediaUrl(file) {
-        const separator = file.url.includes("?") ? "&" : "?";
-        return `${file.url}${separator}token=${encodeURIComponent(token)}`;
+    function getMediaKind(mimeType) {
+        if (mimeType.startsWith("audio/")) return "audio";
+        if (mimeType.startsWith("video/")) return "video";
+        if (mimeType.startsWith("image/")) return "image";
+        throw new Error("Formato de arquivo não permitido.");
     }
 
-    function renderVaultFiles(files) {
+    async function uploadEncryptedFiles(files, endpoint) {
+        const formData = new FormData();
+        const metadata = [];
+        const allowedTypes = new Set([
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "image/gif",
+            "video/mp4",
+            "video/webm",
+            "audio/webm",
+            "audio/ogg",
+            "audio/mp4"
+        ]);
+
+        for (const file of files) {
+            const mimeType = (file.type || "").split(";")[0].trim().toLowerCase();
+            if (!allowedTypes.has(mimeType)) {
+                throw new Error("Formato de arquivo não permitido.");
+            }
+            if (file.size > 10 * 1024 * 1024) {
+                throw new Error("Cada arquivo pode ter no máximo 10 MB.");
+            }
+
+            const encrypted = await E2EE.encryptBytes(
+                roomKey,
+                await file.arrayBuffer()
+            );
+            formData.append(
+                "images",
+                new Blob([encrypted.ciphertext], {
+                    type: "application/octet-stream"
+                }),
+                "encrypted.bin"
+            );
+            metadata.push({
+                iv: encrypted.iv,
+                mimeType,
+                kind: getMediaKind(mimeType),
+                name: file.name
+            });
+        }
+
+        const response = await fetch(endpoint, {
+            method: "POST",
+            headers: { "X-Chat-Token": token },
+            body: formData
+        });
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error(data.message || "Erro ao enviar arquivos criptografados.");
+        }
+        if (!Array.isArray(data.files) || data.files.length !== metadata.length) {
+            throw new Error("A resposta do servidor para os arquivos é inválida.");
+        }
+
+        return data.files.map((storedFile, index) => ({
+            ...storedFile,
+            ...metadata[index]
+        }));
+    }
+
+    async function attachEncryptedMedia(file, element, urlSet, isCurrent = () => true) {
+        const response = await fetch(file.url, {
+            headers: { "X-Chat-Token": token },
+            cache: "no-store"
+        });
+        if (!response.ok) {
+            throw new Error("Não foi possível baixar o arquivo criptografado.");
+        }
+
+        const ciphertext = await response.arrayBuffer();
+        const plaintext = await E2EE.decryptBytes(roomKey, file.iv, ciphertext);
+        if (!isCurrent()) return null;
+        const mediaUrl = URL.createObjectURL(new Blob([plaintext], {
+            type: file.mimeType
+        }));
+        urlSet.add(mediaUrl);
+        element.dataset.objectUrl = mediaUrl;
+        element.src = mediaUrl;
+        return mediaUrl;
+    }
+
+    async function appendVaultFile(file, generation = vaultRenderGeneration) {
+        const metadata = await E2EE.decryptJson(roomKey, file.envelope);
+        if (!vaultUnlocked || generation !== vaultRenderGeneration) return;
+        if (
+            !metadata ||
+            typeof metadata.iv !== "string" ||
+            typeof metadata.mimeType !== "string" ||
+            getMediaKind(metadata.mimeType) !== metadata.kind
+        ) {
+            throw new Error("Os metadados do arquivo do cofre são inválidos.");
+        }
+
+        const media = {
+            ...metadata,
+            url: file.url
+        };
+        let element;
+        if (media.kind === "audio") {
+            element = document.createElement("audio");
+            element.controls = true;
+            element.className = "voice-message";
+        } else if (media.kind === "video") {
+            element = document.createElement("video");
+            element.controls = true;
+            element.className = "vault-media";
+        } else if (media.kind === "image") {
+            element = document.createElement("img");
+            element.alt = "Arquivo secreto";
+            element.className = "vault-media";
+        } else {
+            throw new Error("Tipo de arquivo do cofre inválido.");
+        }
+
+        vaultFiles.appendChild(element);
+        await attachEncryptedMedia(
+            media,
+            element,
+            vaultMediaUrls,
+            () => vaultUnlocked && generation === vaultRenderGeneration
+        );
+    }
+
+    async function renderVaultFiles(files) {
+        const generation = ++vaultRenderGeneration;
+        revokeMediaUrls(vaultMediaUrls);
         vaultFiles.innerHTML = "";
 
         if (!files.length) {
@@ -291,25 +486,9 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         for (const file of files) {
-            if (file.kind === "audio") {
-                const audio = document.createElement("audio");
-                audio.src = vaultMediaUrl(file);
-                audio.controls = true;
-                audio.className = "voice-message";
-                vaultFiles.appendChild(audio);
-            } else if (file.kind === "video" || file.url.includes(".mp4") || file.url.includes(".webm")) {
-                const video = document.createElement("video");
-                video.src = vaultMediaUrl(file);
-                video.controls = true;
-                video.className = "vault-media";
-                vaultFiles.appendChild(video);
-            } else {
-                const image = document.createElement("img");
-                image.src = vaultMediaUrl(file);
-                image.alt = "Arquivo secreto";
-                image.className = "vault-media";
-                vaultFiles.appendChild(image);
-            }
+            appendVaultFile(file, generation).catch(error => {
+                showChatError(error.message || "Não foi possível abrir arquivo do cofre.");
+            });
         }
     }
 
@@ -482,33 +661,41 @@ document.addEventListener("DOMContentLoaded", () => {
         if (message.type === "files" && Array.isArray(message.files)) {
             for (const file of message.files) {
                 const link = document.createElement("a");
-                link.href = messageMediaUrl(file);
+                link.href = "#";
                 link.target = "_blank";
+                link.addEventListener("click", event => {
+                    if (link.href.endsWith("#")) event.preventDefault();
+                });
+                let media;
 
-                if (file.kind === "audio" || /\.(ogg|webm|mp4)$/.test(file.filename) &&
-                    file.kind !== "video") {
-                    const audio = document.createElement("audio");
-                    audio.src = messageMediaUrl(file);
-                    audio.controls = true;
-                    audio.className = "voice-message";
+                if (file.kind === "audio") {
+                    media = document.createElement("audio");
+                    media.controls = true;
+                    media.className = "voice-message";
                     link.className = "voice-link";
-                    link.appendChild(audio);
                 } else if (file.kind === "video") {
-                    const video = document.createElement("video");
-                    video.src = messageMediaUrl(file);
-                    video.controls = true;
-                    video.className = "video-message";
-                    link.appendChild(video);
+                    media = document.createElement("video");
+                    media.controls = true;
+                    media.className = "video-message";
                 } else {
-                    const image = document.createElement("img");
-                    image.src = messageMediaUrl(file);
-                    image.alt = "Imagem compartilhada";
-                    image.style.maxWidth = "170px";
-                    image.style.maxHeight = "170px";
-                    image.style.borderRadius = "8px";
-                    link.appendChild(image);
+                    media = document.createElement("img");
+                    media.alt = "Imagem compartilhada";
+                    media.style.maxWidth = "170px";
+                    media.style.maxHeight = "170px";
+                    media.style.borderRadius = "8px";
                 }
+                link.appendChild(media);
                 item.appendChild(link);
+                attachEncryptedMedia(file, media, messageMediaUrls, () => !roomEnded)
+                    .then(url => {
+                        if (!url) return;
+                        link.href = url;
+                    })
+                    .catch(error => {
+                        if (!roomEnded) {
+                            showChatError(error.message || "Não foi possível abrir o arquivo.");
+                        }
+                    });
             }
         } else if (message.type === "sticker") {
             const sticker = document.createElement("div");
@@ -551,7 +738,68 @@ document.addEventListener("DOMContentLoaded", () => {
         messages.scrollTop = messages.scrollHeight;
     }
 
-    joinRoomForm.addEventListener("submit", (event) => {
+    async function renderEncryptedMessage(record) {
+        try {
+            if (!roomKey) {
+                throw new Error("A chave desta conversa não está disponível.");
+            }
+            const payload = await E2EE.decryptJson(roomKey, record.envelope);
+            if (roomEnded) return;
+            if (!payload || !["text", "sticker", "files"].includes(payload.type)) {
+                throw new Error("Formato de mensagem criptografada inválido.");
+            }
+
+            if (payload.type === "text") {
+                if (typeof payload.content !== "string" || payload.content.length > 5000) {
+                    throw new Error("Texto criptografado inválido.");
+                }
+            } else if (payload.type === "sticker") {
+                if (typeof payload.sticker !== "string" || payload.sticker.length > 16) {
+                    throw new Error("Figurinha criptografada inválida.");
+                }
+            } else {
+                const refs = Array.isArray(record.files) ? record.files : [];
+                if (
+                    !Array.isArray(payload.files) ||
+                    payload.files.length === 0 ||
+                    payload.files.length !== refs.length ||
+                    payload.files.some((file, index) =>
+                        !file ||
+                        file.filename !== refs[index]?.filename ||
+                        file.url !== refs[index]?.url ||
+                        typeof file.iv !== "string" ||
+                        typeof file.mimeType !== "string" ||
+                        !["image", "audio", "video"].includes(file.kind) ||
+                        getMediaKind(file.mimeType) !== file.kind
+                    )
+                ) {
+                    throw new Error("Anexos criptografados inválidos.");
+                }
+            }
+
+            renderMessage({
+                ...payload,
+                id: record.id,
+                sender: record.sender,
+                timestamp: record.timestamp
+            });
+            encryptionStatus.textContent = "Criptografia ponta a ponta ativa";
+        } catch (error) {
+            showChatError(
+                error.message || "Não foi possível descriptografar uma mensagem."
+            );
+        }
+    }
+
+    function queueEncryptedMessage(record) {
+        messageRenderQueue = messageRenderQueue
+            .then(() => renderEncryptedMessage(record))
+            .catch(error => {
+                showChatError(error.message || "Não foi possível abrir a mensagem.");
+            });
+    }
+
+    joinRoomForm.addEventListener("submit", async (event) => {
         event.preventDefault();
         loginError.textContent = "";
 
@@ -559,12 +807,19 @@ document.addEventListener("DOMContentLoaded", () => {
             loginError.textContent = "Link de conversa inválido.";
             return;
         }
+        await roomKeyReady;
+        if (!roomKey || !roomKeyVerifier) {
+            loginError.textContent =
+                "Este convite está sem a chave E2EE. Solicite o link completo.";
+            return;
+        }
         sessionStorage.setItem(sessionPasswordKey, roomPassword.value);
 
         socket.emit("join-room", {
             roomCode,
             password: roomPassword.value,
-            sessionToken: sessionStorage.getItem(sessionTokenKey)
+            sessionToken: sessionStorage.getItem(sessionTokenKey),
+            keyVerifier: roomKeyVerifier
         }, (response) => {
             if (!response.success) {
                 loginError.textContent = response.message || "Não foi possível entrar.";
@@ -576,6 +831,9 @@ document.addEventListener("DOMContentLoaded", () => {
         token = data.token;
         socketId = data.socketId;
         sessionStorage.setItem(sessionTokenKey, data.token);
+        encryptionStatus.textContent = "Chave E2EE carregada";
+        copyInviteButton.classList.remove("hidden");
+        revokeMediaUrls(messageMediaUrls);
         guestScreenProtectionEnabled = !data.isOwner;
         leaveButton.textContent = data.isOwner
             ? "Encerrar conversa"
@@ -587,8 +845,9 @@ document.addEventListener("DOMContentLoaded", () => {
         updateScreenShield();
         participantsCount.textContent = `${data.participants} / 2 participantes`;
         messages.innerHTML = "";
+        messageRenderQueue = Promise.resolve();
         for (const message of data.history || []) {
-            renderMessage(message);
+            queueEncryptedMessage(message);
         }
         vaultCount = data.vaultCount;
         canCreateVault = data.canCreateVault;
@@ -630,11 +889,15 @@ document.addEventListener("DOMContentLoaded", () => {
         typingIndicator.classList.toggle("hidden", data.isTyping !== true);
     });
 
-    socket.on("new-message", renderMessage);
+    socket.on("new-message", queueEncryptedMessage);
     socket.on("message-deleted", (data) => {
         const deleted = messages.querySelector(
             `[data-message-id="${CSS.escape(data.messageId)}"]`
         );
+        deleted?.querySelectorAll("[data-object-url]").forEach(element => {
+            URL.revokeObjectURL(element.dataset.objectUrl);
+            messageMediaUrls.delete(element.dataset.objectUrl);
+        });
         deleted?.remove();
         clearChatError();
     });
@@ -660,16 +923,15 @@ document.addEventListener("DOMContentLoaded", () => {
         const stickerButtonOption = event.target.closest("[data-sticker]");
         if (!stickerButtonOption) return;
 
-        socket.emit("send-sticker", {
-            sticker: stickerButtonOption.dataset.sticker
-        }, (response) => {
-            if (!response.success) {
-                showChatError(response.message || "Não foi possível enviar a figurinha.");
-            } else {
-                clearChatError();
-                stickerPicker.classList.add("hidden");
-                stickerButton.setAttribute("aria-expanded", "false");
-            }
+        sendEncryptedMessage({
+            type: "sticker",
+            sticker: stickerButtonOption.textContent.trim()
+        }).then(() => {
+            clearChatError();
+            stickerPicker.classList.add("hidden");
+            stickerButton.setAttribute("aria-expanded", "false");
+        }).catch(error => {
+            showChatError(error.message || "Não foi possível enviar a figurinha.");
         });
     });
 
@@ -684,57 +946,83 @@ document.addEventListener("DOMContentLoaded", () => {
     socket.on("conversation-destroyed", showEnded);
     socket.on("vault-file-added", (data) => {
         if (vaultUnlocked && data.vaultId === activeVaultId) {
-            const existing = [...vaultFiles.querySelectorAll("img,video,audio")]
-                .map(element => element.src);
             for (const file of data.files || []) {
-                if (existing.includes(new URL(file.url, window.location.origin).href)) continue;
-                if (file.kind === "audio") {
-                    const audio = document.createElement("audio");
-                    audio.src = vaultMediaUrl(file);
-                    audio.controls = true;
-                    audio.className = "voice-message";
-                    vaultFiles.querySelector(".vault-empty")?.remove();
-                    vaultFiles.appendChild(audio);
-                } else if (file.kind === "video" || file.url.includes(".mp4") || file.url.includes(".webm")) {
-                    const video = document.createElement("video");
-                    video.src = vaultMediaUrl(file);
-                    video.controls = true;
-                    video.className = "vault-media";
-                    vaultFiles.querySelector(".vault-empty")?.remove();
-                    vaultFiles.appendChild(video);
-                } else {
-                    const image = document.createElement("img");
-                    image.src = vaultMediaUrl(file);
-                    image.alt = "Arquivo secreto";
-                    image.className = "vault-media";
-                    vaultFiles.querySelector(".vault-empty")?.remove();
-                    vaultFiles.appendChild(image);
-                }
+                vaultFiles.querySelector(".vault-empty")?.remove();
+                appendVaultFile(file, vaultRenderGeneration).catch(error => {
+                    showChatError(error.message || "Não foi possível abrir arquivo do cofre.");
+                });
             }
         }
     });
 
-    messageForm.addEventListener("submit", (event) => {
+    function getReplyMetadata() {
+        if (!replyingTo) return null;
+        return {
+            id: replyingTo.id,
+            sender: replyingTo.sender,
+            type: replyingTo.type,
+            content: replyingTo.content || null,
+            fileCount: Array.isArray(replyingTo.files)
+                ? replyingTo.files.length
+                : 0
+        };
+    }
+
+    function sendEncryptedMessage(payload, files = []) {
+        return E2EE.encryptJson(roomKey, payload).then(envelope => new Promise(
+            (resolve, reject) => {
+                socket.emit("send-message", { envelope, files }, response => {
+                    if (!response?.success) {
+                        reject(new Error(response?.message || "Erro ao enviar."));
+                        return;
+                    }
+                    resolve(response.message);
+                });
+            }
+        ));
+    }
+
+    copyInviteButton.title =
+        "O convite inclui a chave E2EE; compartilhe a senha da sala separadamente.";
+    copyInviteButton.addEventListener("click", async () => {
+        try {
+            const invite = new URL(`/chat?room=${encodeURIComponent(roomCode)}`, window.location.origin);
+            invite.hash = `key=${encodedRoomKey}`;
+            await navigator.clipboard.writeText(invite.href);
+            copyInviteButton.textContent = "Convite copiado";
+            setTimeout(() => {
+                copyInviteButton.textContent = "Copiar convite";
+            }, 2000);
+        } catch (error) {
+            showChatError("Não foi possível copiar o convite.");
+        }
+    });
+
+    messageForm.addEventListener("submit", async (event) => {
         event.preventDefault();
         const content = messageInput.value.trim();
         if (!content) return;
+        if (content.length > 5000) {
+            showChatError("A mensagem ultrapassou o limite de caracteres.");
+            return;
+        }
         stopTyping();
 
-        socket.emit("send-message", {
-            text: content,
-            replyToId: replyingTo?.id || null
-        }, (response) => {
-            if (!response.success) {
-                showChatError(response.message || "Erro ao enviar.");
-            } else {
-                clearChatError();
-                messageInput.value = "";
-                voiceButton.classList.remove("send-mode");
-                voiceButton.innerHTML = micIcon;
-                voiceButton.title = "Gravar áudio de voz";
-                clearReply();
-            }
-        });
+        try {
+            await sendEncryptedMessage({
+                type: "text",
+                content,
+                replyTo: getReplyMetadata()
+            });
+            clearChatError();
+            messageInput.value = "";
+            voiceButton.classList.remove("send-mode");
+            voiceButton.innerHTML = micIcon;
+            voiceButton.title = "Gravar áudio de voz";
+            clearReply();
+        } catch (error) {
+            showChatError(error.message || "Erro ao enviar.");
+        }
     });
 
     cancelReply.addEventListener("click", clearReply);
@@ -748,34 +1036,22 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (!token || !roomCode) return;
 
-        const formData = new FormData();
-        for (const image of imageInput.files) {
-            formData.append("images", image);
-        }
-
         try {
-            const response = await fetch(`/api/files/${roomCode}`, {
-                method: "POST",
-                headers: { "X-Chat-Token": token },
-                body: formData
-            });
-            const data = await response.json();
-
-            if (!response.ok || !data.success) {
-                throw new Error(data.message || "Erro ao enviar imagens.");
-            }
-
-            socket.emit("send-files", {
-                files: data.files,
-                replyToId: replyingTo?.id || null
-            }, (fileResponse) => {
-                if (!fileResponse.success) {
-                    showChatError(fileResponse.message || "Erro ao compartilhar imagens.");
-                } else {
-                    clearChatError();
-                    clearReply();
-                }
-            });
+            const encryptedFiles = await uploadEncryptedFiles(
+                [...imageInput.files],
+                `/api/files/${roomCode}`
+            );
+            const fileRefs = encryptedFiles.map(({ filename, url }) => ({
+                filename,
+                url
+            }));
+            await sendEncryptedMessage({
+                type: "files",
+                files: encryptedFiles,
+                replyTo: getReplyMetadata()
+            }, fileRefs);
+            clearChatError();
+            clearReply();
         } catch (error) {
             showChatError(error.message);
         } finally {
@@ -803,35 +1079,16 @@ document.addEventListener("DOMContentLoaded", () => {
         const file = new File([blob], `voice-${Date.now()}.${extension}`, {
             type: mimeType
         });
-        const formData = new FormData();
-        formData.append("images", file);
-
         try {
-            const response = await fetch(`/api/files/${roomCode}`, {
-                method: "POST",
-                headers: { "X-Chat-Token": token },
-                body: formData
-            });
-            const data = await response.json();
-
-            if (!response.ok || !data.success) {
-                throw new Error(data.message || "Erro ao enviar o áudio.");
-            }
-
-            await new Promise((resolve, reject) => {
-                socket.emit("send-files", {
-                    files: data.files,
-                    replyToId: replyingTo?.id || null
-                }, (fileResponse) => {
-                    if (!fileResponse.success) {
-                        reject(new Error(
-                            fileResponse.message || "Erro ao compartilhar o áudio."
-                        ));
-                    } else {
-                        resolve();
-                    }
-                });
-            });
+            const encryptedFiles = await uploadEncryptedFiles(
+                [file],
+                `/api/files/${roomCode}`
+            );
+            await sendEncryptedMessage({
+                type: "files",
+                files: encryptedFiles,
+                replyTo: getReplyMetadata()
+            }, encryptedFiles.map(({ filename, url }) => ({ filename, url })));
             clearChatError();
             clearReply();
         } catch (error) {
@@ -1016,38 +1273,41 @@ document.addEventListener("DOMContentLoaded", () => {
     vaultFileInput.addEventListener("change", async () => {
         if (!vaultFileInput.files.length || !vaultUnlocked) return;
 
-        const formData = new FormData();
-        for (const file of vaultFileInput.files) {
-            formData.append("images", file);
-        }
-
         try {
-            const response = await fetch(
-                `/api/files/secret/${roomCode}/${activeVaultId}`,
-                {
-                method: "POST",
-                headers: { "X-Chat-Token": token },
-                body: formData
-                }
+            const encryptedFiles = await uploadEncryptedFiles(
+                [...vaultFileInput.files],
+                `/api/files/secret/${roomCode}/${activeVaultId}`
             );
-            const data = await response.json();
+            const vaultFilesToStore = await Promise.all(encryptedFiles.map(
+                async file => ({
+                    filename: file.filename,
+                    url: file.url,
+                    envelope: await E2EE.encryptJson(roomKey, {
+                        iv: file.iv,
+                        mimeType: file.mimeType,
+                        kind: file.kind,
+                        name: file.name
+                    })
+                })
+            ));
 
-            if (!response.ok || !data.success) {
-                throw new Error(data.message || "Erro ao enviar arquivos.");
-            }
-
-            socket.emit("vault-files-added", {
-                vaultId: activeVaultId,
-                files: data.files
-            }, (fileResponse) => {
-                if (!fileResponse.success) {
-                    vaultError.textContent = fileResponse.message || "Erro ao salvar.";
-                } else {
-                    renderVaultFiles(fileResponse.files);
-                }
+            const response = await new Promise((resolve, reject) => {
+                socket.emit("vault-files-added", {
+                    vaultId: activeVaultId,
+                    files: vaultFilesToStore
+                }, fileResponse => {
+                    if (!fileResponse?.success) {
+                        reject(new Error(
+                            fileResponse?.message || "Erro ao salvar os arquivos."
+                        ));
+                    } else {
+                        resolve(fileResponse);
+                    }
+                });
             });
+            renderVaultFiles(response.files);
         } catch (error) {
-            vaultError.textContent = error.message;
+            vaultError.textContent = error.message || "Erro ao enviar arquivos.";
         } finally {
             vaultFileInput.value = "";
         }
@@ -1060,10 +1320,12 @@ document.addEventListener("DOMContentLoaded", () => {
             if (response.left) {
                 sessionStorage.removeItem(sessionPasswordKey);
                 sessionStorage.removeItem(sessionTokenKey);
+                sessionStorage.removeItem(sessionEncryptionKey);
                 window.location.assign("/");
             } else {
                 sessionStorage.removeItem(sessionPasswordKey);
                 sessionStorage.removeItem(sessionTokenKey);
+                sessionStorage.removeItem(sessionEncryptionKey);
                 showEnded();
             }
         });

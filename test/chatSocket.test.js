@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const configureChatSocket = require("../src/sockets/chatSocket");
 const roomManager = require("../src/sockets/services/roomManager");
+const testKeyVerifier = "A".repeat(43);
 
 function createSocket(id) {
     const handlers = new Map();
@@ -35,7 +36,7 @@ test("each participant can create a separate vault and share its PIN", () => {
     };
     configureChatSocket(io);
 
-    const created = roomManager.createRoom("secret123");
+    const created = roomManager.createRoom("secret123", testKeyVerifier);
     const first = createSocket("first");
     const second = createSocket("second");
     onConnection(first);
@@ -44,12 +45,14 @@ test("each participant can create a separate vault and share its PIN", () => {
     let firstJoin;
     first.trigger("join-room", {
         roomCode: created.id,
-        password: "secret123"
+        password: "secret123",
+        keyVerifier: testKeyVerifier
     }, response => { firstJoin = response; });
     let secondJoin;
     second.trigger("join-room", {
         roomCode: created.id,
-        password: "secret123"
+        password: "secret123",
+        keyVerifier: testKeyVerifier
     }, response => { secondJoin = response; });
 
     assert.equal(firstJoin.success, true);
@@ -84,9 +87,13 @@ test("each participant can create a separate vault and share its PIN", () => {
     assert.equal(roomManager.getRoom(created.id).vaults.length, 2);
 
     const sharedFile = {
-        filename: `${created.id}_photo.png`,
-        url: `/api/files/secret/${created.id}/${firstVault.vaultId}/${created.id}_photo.png`,
-        kind: "image"
+        filename: `${created.id}_550e8400-e29b-41d4-a716-446655440000.bin`,
+        url: `/api/files/secret/${created.id}/${firstVault.vaultId}/${created.id}_550e8400-e29b-41d4-a716-446655440000.bin`,
+        envelope: {
+            version: 1,
+            iv: "A".repeat(16),
+            ciphertext: "A".repeat(22)
+        }
     };
     let fileAdded;
     second.trigger("vault-files-added", {
@@ -108,5 +115,57 @@ test("each participant can create a separate vault and share its PIN", () => {
     assert.equal(thirdVault.success, false);
     assert.match(thirdVault.message, /já criou seu cofre/);
 
+    roomManager.destroyRoom(created.id);
+});
+
+test("socket messages require ciphertext and store no plaintext", () => {
+    let onConnection;
+    let emittedMessage;
+    const io = {
+        on(event, handler) {
+            if (event === "connection") onConnection = handler;
+        },
+        to() {
+            return {
+                emit(event, message) {
+                    if (event === "new-message") emittedMessage = message;
+                }
+            };
+        }
+    };
+    configureChatSocket(io);
+
+    const created = roomManager.createRoom("secret123", testKeyVerifier);
+    const socket = createSocket("sender");
+    onConnection(socket);
+    socket.trigger("join-room", {
+        roomCode: created.id,
+        password: "secret123",
+        keyVerifier: testKeyVerifier
+    }, () => {});
+
+    let plaintextResponse;
+    socket.trigger("send-message", { text: "must not reach server" }, response => {
+        plaintextResponse = response;
+    });
+    assert.equal(plaintextResponse.success, false);
+    assert.equal(roomManager.getRoom(created.id).messages.length, 0);
+
+    let encryptedResponse;
+    socket.trigger("send-message", {
+        envelope: {
+            version: 1,
+            iv: "A".repeat(16),
+            ciphertext: "A".repeat(22)
+        }
+    }, response => {
+        encryptedResponse = response;
+    });
+
+    assert.equal(encryptedResponse.success, true);
+    const stored = roomManager.getRoom(created.id).messages[0];
+    assert.equal(stored.content, undefined);
+    assert.equal(stored.envelope.ciphertext, "A".repeat(22));
+    assert.equal(emittedMessage.id, stored.id);
     roomManager.destroyRoom(created.id);
 });

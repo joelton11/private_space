@@ -34,6 +34,10 @@ function validatePassword(password) {
 
 }
 
+function validateKeyVerifier(value) {
+    return typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value);
+}
+
 // =====================================
 // GERAR TOKEN SEGURO
 // =====================================
@@ -91,6 +95,7 @@ function sanitizeText(text, maxLength = 5000) {
 module.exports = {
     validateRoomCode,
     validatePassword,
+    validateKeyVerifier,
     generateToken,
     compareTokens,
     sanitizeText

@@ -1,5 +1,6 @@
 
 const crypto = require("crypto");
+const security = require("../utils/security");
 
 // Salas armazenadas na memória RAM
 const rooms = new Map();
@@ -51,10 +52,13 @@ function validateVaultPinHash(vault, pin) {
 // CRIAR SALA
 // =====================================
 
-function createRoom(password) {
+function createRoom(password, keyVerifier) {
 
     if (!password || password.length < 6) {
         throw new Error("A senha deve ter pelo menos 6 caracteres.");
+    }
+    if (!security.validateKeyVerifier(keyVerifier)) {
+        throw new Error("A chave de criptografia da sala é inválida.");
     }
 
     let roomCode;
@@ -66,6 +70,7 @@ function createRoom(password) {
     const room = {
         id: roomCode,
         password: hashPassword(password),
+        keyVerifier,
         ownerSocketId: null,
         participants: new Map(),
 
@@ -119,7 +124,7 @@ function getRoom(roomCode) {
 // ENTRAR NA SALA
 // =====================================
 
-function joinRoom(roomCode, socketId, password, sessionToken = null) {
+function joinRoom(roomCode, socketId, password, sessionToken = null, keyVerifier = null) {
 
     const room = getRoom(roomCode);
 
@@ -129,6 +134,12 @@ function joinRoom(roomCode, socketId, password, sessionToken = null) {
 
     if (!validatePassword(room, password)) {
         throw new Error("Senha incorreta.");
+    }
+    if (
+        !security.validateKeyVerifier(keyVerifier) ||
+        !security.compareTokens(room.keyVerifier, keyVerifier)
+    ) {
+        throw new Error("A chave E2EE deste convite está incorreta.");
     }
 
     if (room.participants.has(socketId)) {

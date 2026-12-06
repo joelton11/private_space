@@ -27,8 +27,12 @@
 
             <div class="chat-security">
                 <span class="status-dot"></span>
-                PRIVATE SESSION
+                <span id="encryptionStatus">Verificando chave...</span>
             </div>
+
+            <button type="button" id="copyInviteButton" class="copy-invite-button hidden">
+                Copiar convite
+            </button>
 
             <button id="leaveButton" class="leave-button">
                 Sair da conversa
@@ -58,7 +62,8 @@
 
                 <p>
                     Esta conversa é exclusiva para duas pessoas.
-                    Informe a senha para continuar.
+                    Informe a senha para continuar. O convite completo contém
+                    a chave necessária para descriptografar as mensagens.
                 </p>
 
                 <form id="joinRoomForm">
@@ -319,6 +324,7 @@
     </div>
 
     <script src="/socket.io/socket.io.js"></script>
+    <script src="js/e2ee.js"></script>
     <script src="js/chat.js"></script>
 
 </body>

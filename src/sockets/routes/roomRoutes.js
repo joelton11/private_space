@@ -13,7 +13,7 @@ router.post("/create", (req, res) => {
 
     try {
 
-        const { password } = req.body;
+        const { password, keyVerifier } = req.body;
 
         // Validar senha
         if (!security.validatePassword(password)) {
@@ -22,9 +22,15 @@ router.post("/create", (req, res) => {
                 message: "A senha deve ter entre 6 e 128 caracteres."
             });
         }
+        if (!security.validateKeyVerifier(keyVerifier)) {
+            return res.status(400).json({
+                success: false,
+                message: "A chave de criptografia da sala é inválida."
+            });
+        }
 
         // Criar sala
-        const room = roomManager.createRoom(password);
+        const room = roomManager.createRoom(password, keyVerifier);
 
         res.status(201).json({
             success: true,

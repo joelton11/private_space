@@ -44,6 +44,75 @@ function validateMessage(text) {
     return content;
 }
 
+function validateEncryptedEnvelope(envelope) {
+    if (
+        !envelope ||
+        envelope.version !== 1 ||
+        typeof envelope.iv !== "string" ||
+        !/^[A-Za-z0-9_-]{16}$/.test(envelope.iv) ||
+        typeof envelope.ciphertext !== "string" ||
+        !/^[A-Za-z0-9_-]{22,32000}$/.test(envelope.ciphertext) ||
+        envelope.ciphertext.length % 4 === 1
+    ) {
+        throw new Error("Conteúdo criptografado inválido.");
+    }
+
+    return {
+        version: 1,
+        iv: envelope.iv,
+        ciphertext: envelope.ciphertext
+    };
+}
+
+function createEncryptedMessage(roomCode, socketId, envelope, files = []) {
+    const room = roomManager.getRoom(roomCode);
+    if (!room || !room.active) {
+        throw new Error("Conversa não encontrada.");
+    }
+
+    const participant = room.participants.get(socketId);
+    if (!participant || !participant.connected) {
+        throw new Error("Você não está autorizado nesta conversa.");
+    }
+
+    const encryptedEnvelope = validateEncryptedEnvelope(envelope);
+    if (!Array.isArray(files) || files.length > 5) {
+        throw new Error("Lista de arquivos inválida.");
+    }
+
+    const fileRefs = files.map(file => {
+        if (
+            !file ||
+            typeof file.filename !== "string" ||
+            !file.filename.startsWith(`${roomCode}_`) ||
+            !/^[a-f0-9-]{36}\.bin$/i.test(file.filename.slice(roomCode.length + 1)) ||
+            file.url !== `/api/files/${roomCode}/${file.filename}`
+        ) {
+            throw new Error("Referência de arquivo inválida.");
+        }
+
+        return {
+            filename: file.filename,
+            url: file.url
+        };
+    });
+
+    if (new Set(fileRefs.map(file => file.filename)).size !== fileRefs.length) {
+        throw new Error("Referência de arquivo duplicada.");
+    }
+
+    const message = {
+        id: require("crypto").randomUUID(),
+        sender: socketId,
+        envelope: encryptedEnvelope,
+        files: fileRefs,
+        timestamp: Date.now()
+    };
+
+    roomManager.addMessage(roomCode, message);
+    return message;
+}
+
 // =====================================
 // CRIAR MENSAGEM
 // =====================================
@@ -158,7 +227,9 @@ function getMessages(roomCode, socketId) {
 
 module.exports = {
     createMessage,
+    createEncryptedMessage,
     createStickerMessage,
     getMessages,
-    validateMessage
+    validateMessage,
+    validateEncryptedEnvelope
 };
