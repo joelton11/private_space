@@ -204,3 +204,159 @@ test("socket messages require ciphertext and store no plaintext", () => {
     assert.equal(emittedMessage.id, stored.id);
     roomManager.destroyRoom(created.id);
 });
+
+test("only the other participant can mark an encrypted message as read", () => {
+    let onConnection;
+    const broadcasts = [];
+    const io = {
+        on(event, handler) {
+            if (event === "connection") onConnection = handler;
+        },
+        to() {
+            return {
+                emit(event, payload) {
+                    broadcasts.push({ event, payload });
+                }
+            };
+        }
+    };
+    configureChatSocket(io);
+
+    const created = roomManager.createRoom("secret123", testKeyVerifier);
+    const sender = createSocket("read-sender");
+    const reader = createSocket("read-reader");
+    onConnection(sender);
+    onConnection(reader);
+    for (const socket of [sender, reader]) {
+        socket.trigger("join-room", {
+            roomCode: created.id,
+            password: "secret123",
+            keyVerifier: testKeyVerifier
+        }, () => {});
+    }
+
+    let sent;
+    sender.trigger("send-message", {
+        envelope: {
+            version: 1,
+            iv: "A".repeat(16),
+            ciphertext: "A".repeat(22)
+        }
+    }, response => { sent = response; });
+    const message = sent.message;
+
+    let readResponse;
+    reader.trigger("read-message", { messageId: message.id }, response => {
+        readResponse = response;
+    });
+    assert.equal(readResponse.success, true);
+    assert.equal(typeof message.readAt, "number");
+    assert.deepEqual(
+        broadcasts.filter(item => item.event === "message-read").map(item => item.payload),
+        [{
+            messageId: message.id,
+            reader: "read-reader",
+            readAt: message.readAt
+        }]
+    );
+    reader.trigger("read-message", { messageId: message.id }, response => {
+        assert.equal(response.success, true);
+    });
+    assert.equal(
+        broadcasts.filter(item => item.event === "message-read").length,
+        1
+    );
+
+    let ownReadResponse;
+    sender.trigger("read-message", { messageId: message.id }, response => {
+        ownReadResponse = response;
+    });
+    assert.equal(ownReadResponse.success, false);
+    assert.match(ownReadResponse.message, /própria mensagem/);
+    assert.equal(
+        broadcasts.filter(item => item.event === "message-read").length,
+        1
+    );
+
+    roomManager.destroyRoom(created.id);
+});
+
+test("exclusive mode starts checkers only after both participants opt in", () => {
+    let onConnection;
+    const broadcasts = [];
+    const io = {
+        on(event, handler) {
+            if (event === "connection") onConnection = handler;
+        },
+        to() {
+            return {
+                emit(event, payload) {
+                    broadcasts.push({ event, payload });
+                }
+            };
+        }
+    };
+    configureChatSocket(io);
+
+    const created = roomManager.createRoom("secret123", testKeyVerifier);
+    const room = roomManager.getRoom(created.id);
+    room.isExclusive = true;
+    const white = createSocket("checkers-white");
+    const black = createSocket("checkers-black");
+    onConnection(white);
+    onConnection(black);
+    for (const socket of [white, black]) {
+        socket.trigger("join-room", {
+            roomCode: created.id,
+            password: "secret123",
+            keyVerifier: testKeyVerifier
+        }, () => {});
+    }
+
+    let firstModeResponse;
+    white.trigger("set-exclusive-mode", { mode: "game" }, response => {
+        firstModeResponse = response;
+    });
+    assert.equal(firstModeResponse.success, true);
+    assert.equal(room.checkersGame, null);
+    assert.equal(room.participants.get(white.id).mode, "game");
+    assert.equal(room.participants.get(black.id).mode, "chat");
+
+    let secondModeResponse;
+    black.trigger("set-exclusive-mode", { mode: "game" }, response => {
+        secondModeResponse = response;
+    });
+    assert.equal(secondModeResponse.success, true);
+    assert.ok(room.checkersGame);
+    const states = broadcasts
+        .filter(item => item.event === "exclusive-state")
+        .slice(-2)
+        .map(item => item.payload);
+    assert.deepEqual(states.map(state => state.ready), [true, true]);
+    assert.deepEqual(states.map(state => state.game.playerColor), ["white", "black"]);
+
+    let moveResponse;
+    white.trigger("checkers-move", {
+        from: { row: 5, col: 0 },
+        to: { row: 4, col: 1 }
+    }, response => { moveResponse = response; });
+    assert.equal(moveResponse.success, true);
+    assert.equal(room.checkersGame.turn, "black");
+
+    let blockedMoveResponse;
+    white.trigger("checkers-move", {
+        from: { row: 4, col: 1 },
+        to: { row: 3, col: 0 }
+    }, response => { blockedMoveResponse = response; });
+    assert.equal(blockedMoveResponse.success, false);
+    assert.match(blockedMoveResponse.message, /Aguarde sua vez/);
+
+    white.trigger("set-exclusive-mode", { mode: "chat" }, response => {
+        assert.equal(response.success, true);
+    });
+    assert.equal(room.checkersGame, null);
+    assert.equal(room.participants.get(white.id).mode, "chat");
+    assert.equal(room.participants.get(black.id).mode, "chat");
+    room.isExclusive = false;
+    roomManager.destroyRoom(created.id);
+});

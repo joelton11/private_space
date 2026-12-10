@@ -53,10 +53,18 @@ document.addEventListener("DOMContentLoaded", () => {
     const messages = document.getElementById("messages");
     const chatNotice = document.getElementById("chatNotice");
     const participantsCount = document.getElementById("participantsCount");
+    const exclusiveModeControls = document.getElementById("exclusiveModeControls");
+    const exclusiveModeStatus = document.getElementById("exclusiveModeStatus");
+    const chatPage = document.querySelector(".chat-page");
+    const chatContent = document.getElementById("chatContent");
+    const checkersPanel = document.getElementById("checkersPanel");
+    const checkersStatus = document.getElementById("checkersStatus");
+    const checkersBoard = document.getElementById("checkersBoard");
     const encryptionStatus = document.getElementById("encryptionStatus");
     const copyInviteButton = document.getElementById("copyInviteButton");
     const leaveButton = document.getElementById("leaveButton");
     const imageInput = document.getElementById("imageInput");
+    const cameraInput = document.getElementById("cameraInput");
     const imagePreview = document.getElementById("imagePreview");
     const previewImage = document.getElementById("previewImage");
     const removeImage = document.getElementById("removeImage");
@@ -69,8 +77,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const voicePreviewAudio = document.getElementById("voicePreviewAudio");
     const sendVoiceButton = document.getElementById("sendVoiceButton");
     const cancelVoiceButton = document.getElementById("cancelVoiceButton");
-    const vaultButton = document.getElementById("vaultButton");
     const attachmentButton = document.getElementById("attachmentButton");
+    const attachmentControl = document.querySelector(".attachment-control");
+    const attachmentMenu = document.getElementById("attachmentMenu");
     const vaultModal = document.getElementById("vaultModal");
     const closeVaultModal = document.getElementById("closeVaultModal");
     const vaultLockedView = document.getElementById("vaultLockedView");
@@ -91,6 +100,10 @@ document.addEventListener("DOMContentLoaded", () => {
     let activeVaultId = null;
     let vaultCount = 0;
     let canCreateVault = false;
+    let isExclusive = false;
+    let exclusiveState = null;
+    let selectedCheckersSquare = null;
+    let checkersMovePending = false;
     let vaultRenderGeneration = 0;
     let mediaRecorder = null;
     let voiceChunks = [];
@@ -103,6 +116,24 @@ document.addEventListener("DOMContentLoaded", () => {
     let messageRenderQueue = Promise.resolve();
     const messageMediaUrls = new Set();
     const vaultMediaUrls = new Set();
+    const pendingReadMessages = new Map();
+    const sentReadReceipts = new Set();
+    const messageReadTimestamps = new Map();
+    const readObserver = typeof IntersectionObserver === "function"
+        ? new IntersectionObserver(entries => {
+            for (const entry of entries) {
+                const item = entry.target;
+                if (
+                    entry.isIntersecting &&
+                    entry.intersectionRatio >= 0.25 &&
+                    document.visibilityState === "visible" &&
+                    document.hasFocus()
+                ) {
+                    markMessageAsRead(item.dataset.messageId);
+                }
+            }
+        }, { root: messages, threshold: 0.25 })
+        : null;
     const sessionPasswordKey = `anthropic-room-password:${roomCode}`;
     const sessionTokenKey = `anthropic-room-token:${roomCode}`;
 
@@ -307,6 +338,11 @@ document.addEventListener("DOMContentLoaded", () => {
         vaultPin.focus();
     }
 
+    function closeAttachmentMenu() {
+        attachmentMenu.classList.add("hidden");
+        attachmentButton.setAttribute("aria-expanded", "false");
+    }
+
     function closeVault() {
         vaultModal.classList.add("hidden");
     }
@@ -491,6 +527,89 @@ document.addEventListener("DOMContentLoaded", () => {
             });
         }
     }
+
+    function updateMessageReceipt(messageId, readAt) {
+        const item = messages.querySelector(
+            `[data-message-id="${CSS.escape(messageId)}"]`
+        );
+        const receipt = item?.querySelector(".message-receipt");
+        if (!receipt) return;
+
+        receipt.textContent = readAt ? "✓✓ Visualizada" : "✓ Enviada";
+        receipt.setAttribute(
+            "aria-label",
+            readAt ? "Mensagem visualizada" : "Mensagem ainda não visualizada"
+        );
+        receipt.classList.toggle("is-read", Boolean(readAt));
+    }
+
+    function markMessageAsRead(messageId) {
+        const item = pendingReadMessages.get(messageId);
+        if (
+            !item ||
+            sentReadReceipts.has(messageId) ||
+            document.visibilityState !== "visible" ||
+            !document.hasFocus()
+        ) {
+            return;
+        }
+
+        sentReadReceipts.add(messageId);
+        pendingReadMessages.delete(messageId);
+        readObserver?.unobserve(item);
+        socket.emit("read-message", { messageId }, response => {
+            if (!response?.success) {
+                sentReadReceipts.delete(messageId);
+                showChatError(response?.message || "Não foi possível atualizar a leitura.");
+            }
+        });
+    }
+
+    function isMessageVisible(item) {
+        const containerBounds = messages.getBoundingClientRect();
+        const itemBounds = item.getBoundingClientRect();
+        const visibleHeight = Math.max(
+            0,
+            Math.min(itemBounds.bottom, containerBounds.bottom) -
+            Math.max(itemBounds.top, containerBounds.top)
+        );
+        return itemBounds.height > 0 && visibleHeight / itemBounds.height >= 0.25;
+    }
+
+    function observeMessageForRead(message, item) {
+        if (message.sender === socketId || message.readAt) return;
+
+        pendingReadMessages.set(message.id, item);
+        if (readObserver) {
+            readObserver.observe(item);
+        } else if (isMessageVisible(item)) {
+            markMessageAsRead(message.id);
+        }
+    }
+
+    function checkPendingReadMessages() {
+        if (
+            document.visibilityState !== "visible" ||
+            !document.hasFocus()
+        ) {
+            return;
+        }
+
+        for (const [messageId, item] of pendingReadMessages) {
+            if (readObserver) {
+                readObserver.unobserve(item);
+                readObserver.observe(item);
+            } else if (isMessageVisible(item)) {
+                markMessageAsRead(messageId);
+            }
+        }
+    }
+
+    document.addEventListener("visibilitychange", checkPendingReadMessages);
+    window.addEventListener("focus", checkPendingReadMessages);
+    messages.addEventListener("scroll", () => {
+        if (!readObserver) checkPendingReadMessages();
+    }, { passive: true });
 
     function renderMessage(message) {
         const item = document.createElement("div");
@@ -704,28 +823,38 @@ document.addEventListener("DOMContentLoaded", () => {
             sticker.setAttribute("aria-label", "Figurinha");
             item.appendChild(sticker);
 
-            if (message.timestamp) {
-                const time = document.createElement("span");
-                time.className = "message-time";
-                time.textContent = new Date(message.timestamp).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit"
-                });
-                item.appendChild(time);
-            }
         } else {
             const content = document.createElement("div");
             content.className = "message-content";
             content.textContent = message.content || "";
             item.appendChild(content);
+        }
 
-            if (message.timestamp) {
-                const time = document.createElement("span");
-                time.className = "message-time";
-                time.textContent = new Date(message.timestamp).toLocaleTimeString([], {
+        if (message.timestamp) {
+            const time = document.createElement("span");
+            time.className = "message-time";
+            time.appendChild(document.createTextNode(
+                new Date(message.timestamp).toLocaleTimeString([], {
                     hour: "2-digit",
                     minute: "2-digit"
-                });
+                })
+            ));
+
+            if (message.sender === socketId) {
+                const readAt = message.readAt ||
+                    messageReadTimestamps.get(message.id) ||
+                    null;
+                const receipt = document.createElement("span");
+                receipt.className = "message-receipt";
+                receipt.textContent = readAt ? "✓✓ Visualizada" : "✓ Enviada";
+                receipt.setAttribute(
+                    "aria-label",
+                    readAt ? "Mensagem visualizada" : "Mensagem ainda não visualizada"
+                );
+                receipt.classList.toggle("is-read", Boolean(readAt));
+                time.appendChild(receipt);
+                item.appendChild(time);
+            } else {
                 item.appendChild(time);
             }
         }
@@ -735,6 +864,7 @@ document.addEventListener("DOMContentLoaded", () => {
             emptyMessage.remove();
         }
         messages.appendChild(item);
+        observeMessageForRead(message, item);
         messages.scrollTop = messages.scrollHeight;
     }
 
@@ -781,7 +911,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 ...payload,
                 id: record.id,
                 sender: record.sender,
-                timestamp: record.timestamp
+                timestamp: record.timestamp,
+                readAt: record.readAt
             });
             encryptionStatus.textContent = "Criptografia ponta a ponta ativa";
         } catch (error) {
@@ -798,6 +929,200 @@ document.addEventListener("DOMContentLoaded", () => {
                 showChatError(error.message || "Não foi possível abrir a mensagem.");
             });
     }
+
+    function renderCheckersGame(game) {
+        checkersBoard.innerHTML = "";
+        checkersBoard.classList.toggle(
+            "is-black-perspective",
+            game.playerColor === "black"
+        );
+
+        if (game.status === "finished") {
+            checkersStatus.textContent = game.winner === game.playerColor
+                ? "Você venceu! Para jogar outra partida, voltem ao chat e escolham Jogar damas."
+                : "A outra pessoa venceu. Para jogar outra partida, voltem ao chat e escolham Jogar damas.";
+        } else {
+            const turnColor = game.turn === "white" ? "brancas" : "pretas";
+            checkersStatus.textContent = game.turn === game.playerColor
+                ? `Sua vez de jogar com as ${turnColor}`
+                : `Vez das ${turnColor}; aguarde sua vez`;
+        }
+
+        for (let row = 0; row < 8; row += 1) {
+            for (let col = 0; col < 8; col += 1) {
+                const piece = game.board[row][col];
+                const square = document.createElement("button");
+                square.type = "button";
+                square.className = `checkers-square ${
+                    (row + col) % 2 === 1 ? "is-dark" : "is-light"
+                }`;
+                square.dataset.row = String(row);
+                square.dataset.col = String(col);
+                square.setAttribute("role", "gridcell");
+                square.setAttribute(
+                    "aria-label",
+                    `Linha ${row + 1}, coluna ${col + 1}, ${
+                        piece
+                            ? `${piece.color === "white" ? "peça branca" : "peça preta"}${piece.king ? ", dama" : ""}`
+                            : "vazia"
+                    }`
+                );
+                const isSelected = selectedCheckersSquare &&
+                    selectedCheckersSquare.row === row &&
+                    selectedCheckersSquare.col === col;
+                if (isSelected) {
+                    square.classList.add("is-selected");
+                }
+                if (
+                    selectedCheckersSquare &&
+                    game.legalMoves.some(move =>
+                        move.from.row === selectedCheckersSquare.row &&
+                        move.from.col === selectedCheckersSquare.col &&
+                        move.to.row === row &&
+                        move.to.col === col
+                    )
+                ) {
+                    square.classList.add("is-legal");
+                }
+
+                if (piece) {
+                    const pieceElement = document.createElement("span");
+                    pieceElement.className = `checkers-piece is-${piece.color}${
+                        piece.king ? " is-king" : ""
+                    }`;
+                    square.appendChild(pieceElement);
+                }
+
+                checkersBoard.appendChild(square);
+            }
+        }
+    }
+
+    function updateExclusiveState(state) {
+        if (!isExclusive || !state) return;
+
+        exclusiveState = state;
+        selectedCheckersSquare = null;
+        checkersMovePending = false;
+        const otherPlayer = state.players.find(player => player.socketId !== socketId);
+        const gameVisible = state.playerMode === "game" || state.ready;
+        exclusiveModeControls.querySelectorAll("[data-exclusive-mode]").forEach(button => {
+            const selected = button.dataset.exclusiveMode === state.playerMode;
+            button.setAttribute("aria-pressed", String(selected));
+        });
+        checkersPanel.classList.toggle("hidden", !gameVisible);
+        chatContent.classList.toggle("hidden", gameVisible);
+        chatPage.classList.toggle("is-game-active", gameVisible);
+
+        if (!state.ready) {
+            if (!otherPlayer) {
+                exclusiveModeStatus.textContent = "Aguardando a outra pessoa entrar.";
+                checkersStatus.textContent = "A partida ficará disponível quando a outra pessoa entrar.";
+            } else if (state.playerMode === "game") {
+                exclusiveModeStatus.textContent = "Aguardando a outra pessoa escolher Jogar damas.";
+                checkersStatus.textContent = "Aguardando a outra pessoa escolher Jogar damas.";
+            } else if (otherPlayer.mode === "game") {
+                exclusiveModeStatus.textContent = "A outra pessoa quer jogar. Escolha Jogar damas para iniciar.";
+                checkersStatus.textContent = "";
+            } else {
+                exclusiveModeStatus.textContent = "Escolha conversar ou jogar damas.";
+                checkersStatus.textContent = "";
+            }
+            checkersBoard.innerHTML = "";
+            return;
+        }
+
+        exclusiveModeStatus.textContent = "Partida em andamento. Escolha Conversar para voltar ao chat.";
+        if (state.game) {
+            renderCheckersGame(state.game);
+        }
+    }
+
+    exclusiveModeControls.addEventListener("click", event => {
+        const button = event.target.closest("[data-exclusive-mode]");
+        if (!button) return;
+
+        socket.emit("set-exclusive-mode", {
+            mode: button.dataset.exclusiveMode
+        }, response => {
+            if (!response?.success) {
+                exclusiveModeStatus.textContent =
+                    response?.message || "Não foi possível alterar o modo.";
+            }
+        });
+    });
+
+    checkersBoard.addEventListener("click", event => {
+        const square = event.target.closest(".checkers-square");
+        if (!square || !exclusiveState?.ready || !exclusiveState.game) return;
+        if (checkersMovePending) return;
+
+        const position = {
+            row: Number(square.dataset.row),
+            col: Number(square.dataset.col)
+        };
+        const game = exclusiveState.game;
+        const selected = selectedCheckersSquare;
+        const move = selected && game.legalMoves.find(candidate =>
+            candidate.from.row === selected.row &&
+            candidate.from.col === selected.col &&
+            candidate.to.row === position.row &&
+            candidate.to.col === position.col
+        );
+
+        if (move) {
+            selectedCheckersSquare = null;
+            checkersMovePending = true;
+            checkersStatus.textContent = "Enviando jogada...";
+            socket.emit("checkers-move", {
+                from: move.from,
+                to: move.to
+            }, response => {
+                checkersMovePending = false;
+                if (!response?.success) {
+                    checkersStatus.textContent =
+                        response?.message || "Não foi possível realizar essa jogada.";
+                    renderCheckersGame(game);
+                }
+            });
+            return;
+        }
+
+        const piece = game.board[position.row][position.col];
+        if (game.turn !== game.playerColor) {
+            selectedCheckersSquare = null;
+            renderCheckersGame(game);
+            checkersStatus.textContent =
+                `Aguarde a vez das ${game.turn === "white" ? "brancas" : "pretas"}.`;
+            return;
+        }
+        if (!piece) {
+            selectedCheckersSquare = null;
+            renderCheckersGame(game);
+            checkersStatus.textContent = "Selecione uma das suas peças.";
+            return;
+        }
+        if (piece.color !== game.playerColor) {
+            selectedCheckersSquare = null;
+            renderCheckersGame(game);
+            checkersStatus.textContent = "Você só pode mover suas próprias peças.";
+            return;
+        }
+
+        selectedCheckersSquare = position;
+        renderCheckersGame(game);
+        if (
+            selectedCheckersSquare &&
+            !game.legalMoves.some(candidate =>
+                candidate.from.row === position.row &&
+                candidate.from.col === position.col
+            )
+        ) {
+            checkersStatus.textContent = "Essa peça não tem jogadas disponíveis.";
+        } else {
+            checkersStatus.textContent = "Escolha uma das casas destacadas.";
+        }
+    });
 
     joinRoomForm.addEventListener("submit", async (event) => {
         event.preventDefault();
@@ -830,6 +1155,8 @@ document.addEventListener("DOMContentLoaded", () => {
     socket.on("room-joined", (data) => {
         token = data.token;
         socketId = data.socketId;
+        isExclusive = data.isExclusive === true;
+        exclusiveModeControls.classList.toggle("hidden", !isExclusive);
         sessionStorage.setItem(sessionTokenKey, data.token);
         encryptionStatus.textContent = "Chave E2EE carregada";
         copyInviteButton.classList.remove("hidden");
@@ -853,6 +1180,11 @@ document.addEventListener("DOMContentLoaded", () => {
         conversationPanel.classList.remove("hidden");
         updateScreenShield();
         participantsCount.textContent = `${data.participants} / 2 participantes`;
+        updateExclusiveState(data.exclusiveState);
+        readObserver?.disconnect();
+        pendingReadMessages.clear();
+        sentReadReceipts.clear();
+        messageReadTimestamps.clear();
         messages.innerHTML = "";
         messageRenderQueue = Promise.resolve();
         for (const message of data.history || []) {
@@ -898,11 +1230,23 @@ document.addEventListener("DOMContentLoaded", () => {
         typingIndicator.classList.toggle("hidden", data.isTyping !== true);
     });
 
+    socket.on("exclusive-state", updateExclusiveState);
     socket.on("new-message", queueEncryptedMessage);
+    socket.on("message-read", receipt => {
+        if (receipt.reader === socketId) return;
+        messageReadTimestamps.set(receipt.messageId, receipt.readAt);
+        updateMessageReceipt(receipt.messageId, receipt.readAt);
+    });
     socket.on("message-deleted", (data) => {
         const deleted = messages.querySelector(
             `[data-message-id="${CSS.escape(data.messageId)}"]`
         );
+        if (deleted) {
+            readObserver?.unobserve(deleted);
+            pendingReadMessages.delete(data.messageId);
+            sentReadReceipts.delete(data.messageId);
+            messageReadTimestamps.delete(data.messageId);
+        }
         deleted?.querySelectorAll("[data-object-url]").forEach(element => {
             URL.revokeObjectURL(element.dataset.objectUrl);
             messageMediaUrls.delete(element.dataset.objectUrl);
@@ -912,20 +1256,51 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     document.addEventListener("click", (event) => {
-        if (event.target.closest(".message, .sticker-control")) return;
+        if (event.target.closest(".message, .sticker-control, .attachment-control")) return;
 
         document.querySelectorAll(".message-actions-menu").forEach(menu => {
             menu.hidden = true;
             menu.previousElementSibling.setAttribute("aria-expanded", "false");
         });
+        closeAttachmentMenu();
         stickerPicker.classList.add("hidden");
         stickerButton.setAttribute("aria-expanded", "false");
     });
 
     stickerButton.addEventListener("click", () => {
+        closeAttachmentMenu();
         const isOpening = stickerPicker.classList.contains("hidden");
         stickerPicker.classList.toggle("hidden", !isOpening);
         stickerButton.setAttribute("aria-expanded", String(isOpening));
+    });
+
+    attachmentButton.addEventListener("click", () => {
+        const isOpening = attachmentMenu.classList.contains("hidden");
+        stickerPicker.classList.add("hidden");
+        stickerButton.setAttribute("aria-expanded", "false");
+        attachmentMenu.classList.toggle("hidden", !isOpening);
+        attachmentButton.setAttribute("aria-expanded", String(isOpening));
+    });
+
+    attachmentMenu.addEventListener("click", (event) => {
+        const action = event.target.closest("[data-attachment-action]");
+        if (!action) return;
+
+        closeAttachmentMenu();
+        if (action.dataset.attachmentAction === "camera") {
+            cameraInput.click();
+        } else if (action.dataset.attachmentAction === "gallery") {
+            imageInput.click();
+        } else if (action.dataset.attachmentAction === "vault") {
+            openVaultModal();
+        }
+    });
+
+    attachmentControl.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && !attachmentMenu.classList.contains("hidden")) {
+            closeAttachmentMenu();
+            attachmentButton.focus();
+        }
     });
 
     stickerControl.addEventListener("click", (event) => {
@@ -1036,18 +1411,23 @@ document.addEventListener("DOMContentLoaded", () => {
 
     cancelReply.addEventListener("click", clearReply);
 
-    imageInput.addEventListener("change", async () => {
-        if (!imageInput.files.length) return;
+    async function handleSelectedImages(input) {
+        if (!input.files.length) return;
 
-        const file = imageInput.files[0];
+        const file = input.files[0];
         previewImage.src = URL.createObjectURL(file);
         imagePreview.classList.remove("hidden");
 
-        if (!token || !roomCode) return;
+        if (!token || !roomCode) {
+            input.value = "";
+            previewImage.removeAttribute("src");
+            imagePreview.classList.add("hidden");
+            return;
+        }
 
         try {
             const encryptedFiles = await uploadEncryptedFiles(
-                [...imageInput.files],
+                [...input.files],
                 `/api/files/${roomCode}`
             );
             const fileRefs = encryptedFiles.map(({ filename, url }) => ({
@@ -1064,14 +1444,18 @@ document.addEventListener("DOMContentLoaded", () => {
         } catch (error) {
             showChatError(error.message);
         } finally {
-            imageInput.value = "";
+            input.value = "";
             imagePreview.classList.add("hidden");
             URL.revokeObjectURL(previewImage.src);
         }
-    });
+    }
+
+    imageInput.addEventListener("change", () => handleSelectedImages(imageInput));
+    cameraInput.addEventListener("change", () => handleSelectedImages(cameraInput));
 
     removeImage.addEventListener("click", () => {
         imageInput.value = "";
+        cameraInput.value = "";
         previewImage.removeAttribute("src");
         imagePreview.classList.add("hidden");
     });
@@ -1223,8 +1607,6 @@ document.addEventListener("DOMContentLoaded", () => {
         clearChatError();
     });
 
-    vaultButton.addEventListener("click", openVaultModal);
-    attachmentButton.addEventListener("click", openVaultModal);
     closeVaultModal.addEventListener("click", closeVault);
     vaultModal.addEventListener("click", (event) => {
         if (event.target === vaultModal) closeVault();

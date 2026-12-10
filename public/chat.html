@@ -99,8 +99,30 @@
                         0 / 2 participantes
                     </div>
 
+                    <div id="exclusiveModeControls" class="exclusive-mode-controls hidden"
+                        aria-label="Modo do chat exclusivo">
+                        <span id="exclusiveModeStatus" role="status">
+                            Escolha conversar ou jogar damas.
+                        </span>
+                        <button type="button" data-exclusive-mode="chat"
+                            aria-pressed="true">Conversar</button>
+                        <button type="button" data-exclusive-mode="game"
+                            aria-pressed="false">Jogar damas</button>
+                    </div>
+
                 </div>
 
+                <section id="checkersPanel" class="checkers-panel hidden"
+                    aria-label="Jogo de damas">
+                    <p id="checkersStatus" class="checkers-status" role="status"></p>
+                    <div id="checkersBoard" class="checkers-board" role="grid"
+                        aria-label="Tabuleiro de damas"></div>
+                    <p class="checkers-instructions">
+                        Capturas são obrigatórias; continue capturando com a mesma peça até encerrar a sequência.
+                    </p>
+                </section>
+
+                <div id="chatContent" class="chat-content">
                 <p id="chatNotice" class="chat-notice hidden" role="status"></p>
 
                 <!-- MENSAGENS -->
@@ -163,11 +185,6 @@
 
                 <form id="messageForm" class="message-form">
 
-                    <button type="button" id="vaultButton" class="vault-button"
-                        title="Abrir cofre secreto" aria-label="Abrir cofre secreto">
-                        🔒
-                    </button>
-
                     <div class="message-composer">
                         <div class="sticker-control">
                             <button type="button" id="stickerButton" class="sticker-button"
@@ -208,20 +225,31 @@
                             autocomplete="off"
                         >
 
-                        <button type="button" id="attachmentButton" class="attachment-button"
-                            title="Abrir cofre secreto" aria-label="Abrir cofre secreto">
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                                <path d="m8.3 12.6 6.8-6.8a3.2 3.2 0 0 1 4.5 4.5l-8.3 8.3a4.8 4.8 0 0 1-6.8-6.8l8.1-8.1"></path>
-                            </svg>
-                        </button>
-
-                        <label for="imageInput" class="camera-button"
-                            title="Enviar foto" aria-label="Enviar foto">
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                                <path d="M4 8.5h3l1.3-2h7.4l1.3 2h3v10H4z"></path>
-                                <circle cx="12" cy="13.5" r="3.2"></circle>
-                            </svg>
-                        </label>
+                        <div class="attachment-control">
+                            <button type="button" id="attachmentButton" class="attachment-button"
+                                title="Abrir opções da câmera" aria-label="Abrir opções da câmera"
+                                aria-expanded="false" aria-controls="attachmentMenu">
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M4 7.5h3l1.2-2h7.6l1.2 2h3a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5V9A1.5 1.5 0 0 1 4 7.5Z"></path>
+                                    <circle cx="12" cy="13" r="3.2"></circle>
+                                </svg>
+                            </button>
+                            <div id="attachmentMenu" class="attachment-menu hidden"
+                                role="group" aria-label="Opções de anexo">
+                                <button type="button" data-attachment-action="camera">
+                                    <span aria-hidden="true">📷</span>
+                                    <span>Tirar foto</span>
+                                </button>
+                                <button type="button" data-attachment-action="gallery">
+                                    <span aria-hidden="true">🖼️</span>
+                                    <span>Escolher da galeria</span>
+                                </button>
+                                <button type="button" data-attachment-action="vault">
+                                    <span aria-hidden="true">🔒</span>
+                                    <span>Cofre secreto</span>
+                                </button>
+                            </div>
+                        </div>
                     </div>
 
                     <input
@@ -229,6 +257,13 @@
                         id="imageInput"
                         accept="image/jpeg,image/png,image/webp,image/gif"
                         multiple
+                        hidden
+                    >
+                    <input
+                        type="file"
+                        id="cameraInput"
+                        accept="image/jpeg,image/png,image/webp"
+                        capture="environment"
                         hidden
                     >
 
@@ -245,6 +280,8 @@
                     </button>
 
                 </form>
+
+                </div>
 
             </div>
 

@@ -113,6 +113,36 @@ function createEncryptedMessage(roomCode, socketId, envelope, files = []) {
     return message;
 }
 
+function markMessageRead(roomCode, socketId, messageId) {
+    const room = roomManager.getRoom(roomCode);
+    if (!room || !room.active) {
+        throw new Error("Conversa não encontrada.");
+    }
+
+    const participant = room.participants.get(socketId);
+    if (!participant || !participant.connected) {
+        throw new Error("Você não está autorizado nesta conversa.");
+    }
+
+    const message = room.messages.find(item => item.id === messageId);
+    if (!message) {
+        throw new Error("Mensagem não encontrada.");
+    }
+    if (message.sender === socketId) {
+        throw new Error("Você não pode marcar sua própria mensagem como visualizada.");
+    }
+    if (message.readAt) {
+        return null;
+    }
+
+    message.readAt = Date.now();
+    return {
+        messageId: message.id,
+        reader: socketId,
+        readAt: message.readAt
+    };
+}
+
 // =====================================
 // CRIAR MENSAGEM
 // =====================================
@@ -228,6 +258,7 @@ function getMessages(roomCode, socketId) {
 module.exports = {
     createMessage,
     createEncryptedMessage,
+    markMessageRead,
     createStickerMessage,
     getMessages,
     validateMessage,

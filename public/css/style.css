@@ -506,8 +506,9 @@ form input::placeholder {
     min-height: 68px;
     padding: 15px 24px;
     display: flex;
-    justify-content: flex-end;
+    justify-content: space-between;
     align-items: center;
+    gap: 12px;
     border-bottom: 1px solid #ffffff0d;
     color: var(--muted);
     font-size: 11px;
@@ -517,6 +518,205 @@ form input::placeholder {
     display: flex;
     align-items: center;
     gap: 9px;
+}
+
+.exclusive-mode-controls {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.exclusive-mode-controls > span {
+    margin-right: auto;
+    color: var(--muted);
+}
+
+.exclusive-mode-controls button {
+    padding: 8px 12px;
+    border: 1px solid #ffffff1a;
+    border-radius: 9px;
+    background: #ffffff08;
+    color: var(--text);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.exclusive-mode-controls button[aria-pressed="true"] {
+    border-color: #9af0dc66;
+    background: #3f777133;
+    color: #b7f4e7;
+}
+
+.exclusive-mode-controls button:hover,
+.exclusive-mode-controls button:focus-visible {
+    border-color: #9af0dc99;
+    outline: none;
+}
+
+.chat-content {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.checkers-panel {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 20px;
+}
+
+.checkers-status {
+    min-height: 20px;
+    margin: 0;
+    color: var(--text);
+    font-size: 14px;
+    text-align: center;
+}
+
+.checkers-board {
+    width: min(100%, 470px);
+    aspect-ratio: 1;
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-rows: repeat(8, minmax(0, 1fr));
+    overflow: hidden;
+    border: 2px solid #8e765a;
+    border-radius: 8px;
+    box-shadow: 0 15px 40px #00000055;
+}
+
+.checkers-board.is-black-perspective {
+    transform: rotate(180deg);
+}
+
+.checkers-square {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+}
+
+.checkers-square.is-light {
+    background: #e8d8bd;
+}
+
+.checkers-square.is-dark {
+    background: #735a42;
+    cursor: pointer;
+}
+
+.checkers-square.is-dark:hover {
+    background: #82664a;
+}
+
+.checkers-square.is-dark.is-selected {
+    box-shadow: inset 0 0 0 4px #a8edc2;
+}
+
+.checkers-square.is-dark.is-legal::after {
+    position: absolute;
+    width: 28%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #b9f1ca;
+    content: "";
+    pointer-events: none;
+}
+
+.checkers-piece {
+    z-index: 1;
+    width: 70%;
+    aspect-ratio: 1;
+    display: grid;
+    place-items: center;
+    border: 2px solid #ffffff44;
+    border-radius: 50%;
+    box-shadow: 0 3px 5px #00000055, inset 0 2px 3px #ffffff38;
+    pointer-events: none;
+}
+
+.checkers-piece.is-white {
+    background: radial-gradient(circle at 35% 28%, #fff8eb, #d5c6ad);
+}
+
+.checkers-piece.is-black {
+    background: radial-gradient(circle at 35% 28%, #555b66, #171a20);
+}
+
+.checkers-piece.is-king::after {
+    color: #b28c37;
+    content: "♛";
+    font-size: clamp(12px, 3vw, 21px);
+    line-height: 1;
+}
+
+.checkers-board.is-black-perspective .checkers-piece {
+    transform: rotate(180deg);
+}
+
+.chat-page.is-game-active {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.chat-page.is-game-active .chat-container {
+    width: 100%;
+    max-width: none;
+    min-height: 0;
+    margin: 0;
+    padding: 8px;
+    justify-content: stretch;
+}
+
+.chat-page.is-game-active .conversation-panel {
+    flex: 1;
+    min-height: 0;
+    max-width: none;
+    max-height: none;
+    height: auto;
+    margin: 0;
+    border-radius: 12px;
+}
+
+.chat-page.is-game-active .conversation-info {
+    min-height: 0;
+    padding: 8px 12px;
+}
+
+.chat-page.is-game-active .checkers-panel {
+    gap: clamp(8px, 2vh, 16px);
+    padding: clamp(8px, 2vw, 20px);
+}
+
+.chat-page.is-game-active .checkers-board {
+    flex: 0 0 auto;
+    width: min(100%, 700px, calc(100dvh - 260px));
+}
+
+@media (max-height: 560px) and (orientation: landscape) {
+    .chat-page.is-game-active .checkers-board {
+        width: min(100%, 700px, calc(81dvh - 121px));
+    }
+}
+
+.checkers-instructions {
+    max-width: 460px;
+    margin: 0;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.5;
+    text-align: center;
 }
 
 .chat-notice {
@@ -815,6 +1015,15 @@ form input::placeholder {
     text-align: right;
 }
 
+.message-receipt {
+    margin-left: 7px;
+    color: #d3e2df;
+}
+
+.message-receipt.is-read {
+    color: #9af0dc;
+}
+
 .typing-indicator {
     min-height: 24px;
     display: flex;
@@ -910,8 +1119,7 @@ form input::placeholder {
     box-shadow: none;
 }
 
-.attachment-button,
-.camera-button {
+.attachment-button {
     width: 40px;
     height: 40px;
     flex-shrink: 0;
@@ -927,12 +1135,11 @@ form input::placeholder {
 }
 
 .attachment-button:hover,
-.camera-button:hover {
+.attachment-button[aria-expanded="true"] {
     background: #e9edf2;
 }
 
-.attachment-button svg,
-.camera-button svg {
+.attachment-button svg {
     width: 21px;
     height: 21px;
     fill: none;
@@ -940,6 +1147,45 @@ form input::placeholder {
     stroke-width: 1.8;
     stroke-linecap: round;
     stroke-linejoin: round;
+}
+
+.attachment-control {
+    position: relative;
+    flex-shrink: 0;
+}
+
+.attachment-menu {
+    position: absolute;
+    z-index: 6;
+    right: -7px;
+    bottom: calc(100% + 12px);
+    width: min(220px, calc(100vw - 32px));
+    padding: 6px;
+    background: #1b1e25;
+    border: 1px solid #ffffff18;
+    border-radius: 12px;
+    box-shadow: 0 12px 32px #00000066;
+}
+
+.attachment-menu button {
+    width: 100%;
+    min-height: 42px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+}
+
+.attachment-menu button:hover,
+.attachment-menu button:focus-visible {
+    background: #ffffff10;
+    outline: none;
 }
 
 .sticker-control {
@@ -1025,14 +1271,6 @@ form input::placeholder {
     line-height: 1.1;
     text-align: center;
     filter: drop-shadow(0 3px 4px #00000055);
-}
-
-.vault-button {
-    display: none;
-}
-
-.vault-button:hover {
-    background: #252932;
 }
 
 .voice-button {
@@ -1582,6 +1820,31 @@ form input::placeholder {
 
     .conversation-info {
         min-height: 54px;
+        flex-wrap: wrap;
+        padding: 10px 12px;
+    }
+
+    .exclusive-mode-controls {
+        width: 100%;
+        flex-wrap: wrap;
+        justify-content: space-between;
+    }
+
+    .exclusive-mode-controls > span {
+        flex-basis: 100%;
+    }
+
+    .exclusive-mode-controls button {
+        flex: 1;
+    }
+
+    .checkers-panel {
+        gap: 12px;
+        padding: 12px;
+    }
+
+    .checkers-board {
+        width: min(100%, calc(100vw - 48px));
     }
 
     .message-form #sendButton {
@@ -1656,7 +1919,6 @@ form input::placeholder {
         font-size: 10px;
     }
 
-    .vault-button,
     .attachment-button,
     .sticker-button,
     .voice-button {

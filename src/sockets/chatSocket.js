@@ -3,6 +3,45 @@ const roomManager = require("./services/roomManager");
 const messageService = require("./services/messageService");
 const cleanupService = require("./services/cleanupService");
 const security = require("./utils/security");
+const checkersService = require("./services/checkersService");
+
+function getExclusiveState(room, socketId) {
+    const participant = room.participants.get(socketId);
+    if (!room.isExclusive || !participant) return null;
+
+    const connectedParticipants = [...room.participants.values()]
+        .filter(item => item.connected);
+    const ready = connectedParticipants.length === 2 &&
+        connectedParticipants.every(item => item.mode === "game");
+
+    return {
+        players: connectedParticipants.map(item => ({
+            socketId: item.socketId,
+            mode: item.mode,
+            color: item.checkersColor
+        })),
+        playerMode: participant.mode,
+        ready,
+        game: ready && room.checkersGame
+            ? checkersService.getPlayerState(
+                room.checkersGame,
+                participant.checkersColor
+            )
+            : null
+    };
+}
+
+function broadcastExclusiveState(io, room) {
+    if (!room?.isExclusive) return;
+
+    for (const participant of room.participants.values()) {
+        if (!participant.connected) continue;
+        io.to(participant.socketId).emit(
+            "exclusive-state",
+            getExclusiveState(room, participant.socketId)
+        );
+    }
+}
 
 // =====================================
 // CONFIGURAÇÃO DO SOCKET
@@ -68,6 +107,7 @@ function configureChatSocket(io) {
                     history,
                     isOwner: room.ownerSocketId === socket.id,
                     isExclusive: room.isExclusive === true,
+                    exclusiveState: getExclusiveState(room, socket.id),
                     vaultCount: room.vaults.length,
                     canCreateVault:
                         room.vaults.length < roomManager.MAX_VAULTS &&
@@ -81,6 +121,7 @@ function configureChatSocket(io) {
                     participants: [...room.participants.values()]
                         .filter(item => item.connected).length
                 });
+                broadcastExclusiveState(io, room);
 
                 if (typeof callback === "function") {
                     callback({
@@ -158,6 +199,103 @@ function configureChatSocket(io) {
 
             }
 
+        });
+
+        socket.on("read-message", (payload, callback) => {
+            try {
+                const roomCode = socketRooms.get(socket.id);
+                if (!roomCode) {
+                    throw new Error("Você não está em uma conversa.");
+                }
+
+                if (typeof payload?.messageId !== "string") {
+                    throw new Error("Mensagem inválida.");
+                }
+
+                const receipt = messageService.markMessageRead(
+                    roomCode,
+                    socket.id,
+                    payload.messageId
+                );
+                if (receipt) {
+                    io.to(roomCode).emit("message-read", receipt);
+                }
+
+                callback?.({ success: true });
+            } catch (error) {
+                callback?.({ success: false, message: error.message });
+            }
+        });
+
+        socket.on("set-exclusive-mode", (payload, callback) => {
+            try {
+                const roomCode = socketRooms.get(socket.id);
+                const room = roomCode ? roomManager.getRoom(roomCode) : null;
+                const participant = room?.participants.get(socket.id);
+                const mode = payload?.mode;
+
+                if (!room?.isExclusive || !participant?.connected) {
+                    throw new Error("Este recurso está disponível apenas no chat exclusivo.");
+                }
+                if (mode !== "chat" && mode !== "game") {
+                    throw new Error("Modo inválido.");
+                }
+
+                const connectedParticipants = [...room.participants.values()]
+                    .filter(item => item.connected);
+                if (mode === "chat" && room.checkersGame) {
+                    for (const roomParticipant of room.participants.values()) {
+                        roomParticipant.mode = "chat";
+                    }
+                    room.checkersGame = null;
+                } else {
+                    participant.mode = mode;
+                }
+
+                const gameReady = connectedParticipants.length === 2 &&
+                    connectedParticipants.every(item => item.mode === "game");
+                if (gameReady && !room.checkersGame) {
+                    room.checkersGame = checkersService.createGame();
+                }
+
+                broadcastExclusiveState(io, room);
+                callback?.({ success: true });
+            } catch (error) {
+                callback?.({ success: false, message: error.message });
+            }
+        });
+
+        socket.on("checkers-move", (payload, callback) => {
+            try {
+                const roomCode = socketRooms.get(socket.id);
+                const room = roomCode ? roomManager.getRoom(roomCode) : null;
+                const participant = room?.participants.get(socket.id);
+                const connectedParticipants = room
+                    ? [...room.participants.values()].filter(item => item.connected)
+                    : [];
+                const gameReady = connectedParticipants.length === 2 &&
+                    connectedParticipants.every(item => item.mode === "game");
+
+                if (
+                    !room?.isExclusive ||
+                    !participant?.connected ||
+                    !gameReady ||
+                    !room.checkersGame
+                ) {
+                    throw new Error("A partida ainda não está disponível.");
+                }
+
+                checkersService.playMove(
+                    room.checkersGame,
+                    participant.checkersColor,
+                    payload?.from,
+                    payload?.to
+                );
+                broadcastExclusiveState(io, room);
+                callback?.({ success: true });
+            } catch (error) {
+                callback?.({ success: false, message: error.message });
+            }
         });
 
         // =================================
@@ -382,6 +520,7 @@ function configureChatSocket(io) {
                     participants: [...room.participants.values()]
                         .filter(participant => participant.connected).length
                 });
+                broadcastExclusiveState(io, room);
                 callback?.({ success: true, left: true, exclusive: true });
                 console.log("[ROOM] Participante saiu do chat exclusivo:", roomCode);
             } else if (isOwner) {
@@ -448,6 +587,7 @@ function configureChatSocket(io) {
                         participants: [...room.participants.values()]
                             .filter(participant => participant.connected).length
                     });
+                    broadcastExclusiveState(io, room);
                 } else if (isOwner) {
                     io.to(roomCode).emit("participant-disconnected", {
                         message: "O criador perdeu a conexão."

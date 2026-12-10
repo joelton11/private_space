@@ -85,6 +85,7 @@ function createRoom(password, keyVerifier, requestedRoomCode = null) {
         participants: new Map(),
 
         messages: [],
+        checkersGame: null,
 
         vaults: [],
 
@@ -240,12 +241,20 @@ function joinRoom(roomCode, socketId, password, sessionToken = null, keyVerifier
         throw new Error("Esta sala já possui duas pessoas.");
     }
 
-    room.participants.set(socketId, {
+    const participant = {
         socketId,
         connected: true,
         joinedAt: Date.now(),
         unlockedVaults: new Set()
-    });
+    };
+    if (room.isExclusive) {
+        const assignedColors = new Set(
+            [...room.participants.values()].map(item => item.checkersColor)
+        );
+        participant.mode = "chat";
+        participant.checkersColor = assignedColors.has("white") ? "black" : "white";
+    }
+    room.participants.set(socketId, participant);
 
     if (!room.ownerSocketId) {
         room.ownerSocketId = socketId;
@@ -268,6 +277,12 @@ function removeParticipant(roomCode, socketId) {
     if (!participant) return false;
 
     room.participants.delete(socketId);
+    if (room.isExclusive) {
+        room.checkersGame = null;
+        for (const remainingParticipant of room.participants.values()) {
+            remainingParticipant.mode = "chat";
+        }
+    }
     if (room.ownerSocketId === socketId) {
         room.ownerSocketId = null;
     }
