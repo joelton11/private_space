@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const roomManager = require("../src/sockets/services/roomManager");
 const messageService = require("../src/sockets/services/messageService");
+const E2EE = require("../public/js/e2ee");
 const testKeyVerifier = "A".repeat(43);
 
 test("creates a room and joins two participants", () => {
@@ -141,6 +142,27 @@ test("validates four-digit vault PINs", () => {
     assert.equal(roomManager.validateVaultPinHash(vault, "0000"), false);
 
     roomManager.destroyRoom(created.id);
+});
+
+test("exclusive room stays the same and uses a key derived from its password", async () => {
+    const password = "exclusive-secret-2026";
+    const first = roomManager.getExclusiveRoom(password);
+    const second = roomManager.getExclusiveRoom(password);
+    const room = roomManager.getRoom(first.id);
+    const derived = await E2EE.deriveExclusiveRoomKey(password, first.id);
+
+    assert.equal(first.id, second.id);
+    assert.equal(room.isExclusive, true);
+    assert.equal(room.keyVerifier, derived.keyVerifier);
+    assert.throws(
+        () => roomManager.getExclusiveRoom("another-password"),
+        /alterada/
+    );
+    assert.throws(
+        () => roomManager.destroyRoom(first.id),
+        /não pode ser encerrado/
+    );
+    assert.equal(roomManager.getRoom(first.id), room);
 });
 
 test("identifies the creator and removes only a participant who leaves", () => {

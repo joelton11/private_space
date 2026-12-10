@@ -118,6 +118,41 @@ test("each participant can create a separate vault and share its PIN", () => {
     roomManager.destroyRoom(created.id);
 });
 
+test("leaving the exclusive chat does not destroy its room", () => {
+    let onConnection;
+    const io = {
+        on(event, handler) {
+            if (event === "connection") onConnection = handler;
+        },
+        to() {
+            return { emit() {} };
+        }
+    };
+    configureChatSocket(io);
+
+    const password = "exclusive-secret-2026";
+    const exclusiveRoom = roomManager.getExclusiveRoom(password);
+    const room = roomManager.getRoom(exclusiveRoom.id);
+    const socket = createSocket("exclusive-owner");
+    onConnection(socket);
+
+    let joined;
+    socket.trigger("join-room", {
+        roomCode: room.id,
+        password,
+        keyVerifier: room.keyVerifier
+    }, response => { joined = response; });
+    assert.equal(joined.success, true);
+
+    let left;
+    socket.trigger("leave-room", response => { left = response; });
+    assert.equal(left.success, true);
+    assert.equal(left.exclusive, true);
+    assert.equal(room.active, true);
+    assert.equal(room.participants.size, 0);
+    assert.equal(roomManager.getExclusiveRoom(password).id, room.id);
+});
+
 test("socket messages require ciphertext and store no plaintext", () => {
     let onConnection;
     let emittedMessage;

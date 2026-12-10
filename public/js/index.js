@@ -2,6 +2,10 @@
 "use strict";
 
 document.addEventListener("DOMContentLoaded", () => {
+    const exclusiveForm = document.getElementById("exclusiveRoomForm");
+    const exclusivePasswordInput = document.getElementById("exclusivePassword");
+    const exclusiveButton = document.getElementById("exclusiveButton");
+    const exclusiveError = document.getElementById("exclusiveError");
     const form = document.getElementById("createRoomForm");
     const passwordInput = document.getElementById("password");
     const createButton = document.getElementById("createButton");
@@ -14,6 +18,53 @@ document.addEventListener("DOMContentLoaded", () => {
         console.error("Formulário de criação não encontrado.");
         return;
     }
+
+    exclusiveForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        exclusiveError.textContent = "";
+
+        const password = exclusivePasswordInput.value;
+        if (password.length < 6 || password.length > 128) {
+            exclusiveError.textContent =
+                "A senha do chat precisa ter entre 6 e 128 caracteres.";
+            return;
+        }
+
+        exclusiveButton.disabled = true;
+        exclusiveButton.textContent = "Entrando...";
+
+        try {
+            const response = await fetch("/api/rooms/exclusive/access");
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(
+                    data.message || "O chat exclusivo não está disponível."
+                );
+            }
+
+            const { key } = await E2EE.deriveExclusiveRoomKey(
+                password,
+                data.room.code
+            );
+            const link = new URL(
+                `/chat?room=${encodeURIComponent(data.room.code)}&exclusive=1`,
+                window.location.origin
+            );
+            link.hash = `key=${key}`;
+            sessionStorage.setItem(
+                `anthropic-room-password:${data.room.code}`,
+                password
+            );
+            window.location.assign(link.href);
+        } catch (error) {
+            exclusiveError.textContent =
+                error.message || "Erro de conexão com o servidor.";
+        } finally {
+            exclusiveButton.disabled = false;
+            exclusiveButton.innerHTML = 'Entrar no chat exclusivo <span>→</span>';
+        }
+    });
 
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
@@ -65,7 +116,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         } finally {
             createButton.disabled = false;
-            createButton.textContent = "Criar conversa privada";
+            createButton.innerHTML = 'Criar conversa privada <span>→</span>';
         }
     });
 
@@ -76,7 +127,7 @@ document.addEventListener("DOMContentLoaded", () => {
             copyButton.textContent = "Copiado!";
 
             setTimeout(() => {
-                copyButton.textContent = "Copiar link";
+                copyButton.textContent = "Copiar";
             }, 2000);
 
         } catch (error) {

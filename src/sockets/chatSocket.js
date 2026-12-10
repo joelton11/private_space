@@ -63,9 +63,11 @@ function configureChatSocket(io) {
 
                 socket.emit("room-joined", {
                     roomCode,
-                    participants: room.participants.size,
+                    participants: [...room.participants.values()]
+                        .filter(item => item.connected).length,
                     history,
                     isOwner: room.ownerSocketId === socket.id,
+                    isExclusive: room.isExclusive === true,
                     vaultCount: room.vaults.length,
                     canCreateVault:
                         room.vaults.length < roomManager.MAX_VAULTS &&
@@ -76,7 +78,8 @@ function configureChatSocket(io) {
 
                 // Avisar o outro participante
                 socket.to(roomCode).emit("participant-joined", {
-                    participants: room.participants.size
+                    participants: [...room.participants.values()]
+                        .filter(item => item.connected).length
                 });
 
                 if (typeof callback === "function") {
@@ -371,8 +374,17 @@ function configureChatSocket(io) {
             socket.leave(roomCode);
 
             const isOwner = roomManager.isRoomOwner(roomCode, socket.id);
+            const room = roomManager.getRoom(roomCode);
 
-            if (isOwner) {
+            if (room?.isExclusive) {
+                roomManager.removeParticipant(roomCode, socket.id);
+                io.to(roomCode).emit("participant-left", {
+                    participants: [...room.participants.values()]
+                        .filter(participant => participant.connected).length
+                });
+                callback?.({ success: true, left: true, exclusive: true });
+                console.log("[ROOM] Participante saiu do chat exclusivo:", roomCode);
+            } else if (isOwner) {
                 io.to(roomCode).emit("conversation-ending", {
                     message: "O criador da sala encerrou a conversa."
                 });
@@ -389,7 +401,10 @@ function configureChatSocket(io) {
 
                 const room = roomManager.getRoom(roomCode);
                 io.to(roomCode).emit("participant-left", {
-                    participants: room?.participants.size || 0
+                    participants: room
+                        ? [...room.participants.values()]
+                            .filter(participant => participant.connected).length
+                        : 0
                 });
 
                 callback?.({ success: true, left: true });
@@ -414,6 +429,7 @@ function configureChatSocket(io) {
 
                 socketRooms.delete(socket.id);
                 const isOwner = roomManager.isRoomOwner(roomCode, socket.id);
+                const room = roomManager.getRoom(roomCode);
 
                 roomManager.leaveRoom(
                     roomCode,
@@ -427,14 +443,22 @@ function configureChatSocket(io) {
                     }
                 );
 
-                if (isOwner) {
+                if (room?.isExclusive) {
+                    io.to(roomCode).emit("participant-left", {
+                        participants: [...room.participants.values()]
+                            .filter(participant => participant.connected).length
+                    });
+                } else if (isOwner) {
                     io.to(roomCode).emit("participant-disconnected", {
                         message: "O criador perdeu a conexão."
                     });
                 } else {
                     const room = roomManager.getRoom(roomCode);
                     io.to(roomCode).emit("participant-left", {
-                        participants: room?.participants.size || 0
+                        participants: room
+                            ? [...room.participants.values()]
+                                .filter(participant => participant.connected).length
+                            : 0
                     });
                 }
 

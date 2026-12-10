@@ -6,6 +6,30 @@ const roomManager = require("../services/roomManager");
 const security = require("../utils/security");
 
 // =====================================
+// ACESSO AO CHAT EXCLUSIVO
+// =====================================
+
+router.get("/exclusive/access", (req, res) => {
+    try {
+        const room = roomManager.getExclusiveRoom(
+            process.env.EXCLUSIVE_CHAT_PASSWORD
+        );
+
+        res.json({
+            success: true,
+            room: {
+                code: room.id
+            }
+        });
+    } catch (error) {
+        res.status(503).json({
+            success: false,
+            message: error.message
+        });
+    }
+});
+
+// =====================================
 // CRIAR SALA PRIVADA
 // =====================================
 

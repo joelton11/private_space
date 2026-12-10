@@ -834,12 +834,21 @@ document.addEventListener("DOMContentLoaded", () => {
         encryptionStatus.textContent = "Chave E2EE carregada";
         copyInviteButton.classList.remove("hidden");
         revokeMediaUrls(messageMediaUrls);
-        guestScreenProtectionEnabled = !data.isOwner;
-        leaveButton.textContent = data.isOwner
-            ? "Encerrar conversa"
-            : "Sair da conversa";
-        chatHeader.classList.toggle("hidden", !data.isOwner);
-        participantsCount.classList.toggle("hidden", !data.isOwner);
+        guestScreenProtectionEnabled = !data.isOwner && !data.isExclusive;
+        leaveButton.textContent = data.isExclusive
+            ? "Sair do chat"
+            : data.isOwner
+                ? "Encerrar conversa"
+                : "Sair da conversa";
+        chatHeader.classList.toggle(
+            "hidden",
+            !data.isOwner && !data.isExclusive
+        );
+        participantsCount.classList.toggle(
+            "hidden",
+            !data.isOwner && !data.isExclusive
+        );
+        copyInviteButton.classList.toggle("hidden", data.isExclusive);
         loginPanel.classList.add("hidden");
         conversationPanel.classList.remove("hidden");
         updateScreenShield();

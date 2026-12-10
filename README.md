@@ -16,6 +16,8 @@ npm start
 
 A aplicação ficará disponível em `http://localhost:3000`.
 
+Para habilitar o chat exclusivo, configure `EXCLUSIVE_CHAT_PASSWORD` no arquivo `.env` com uma senha forte (6 a 128 caracteres). Não use nem publique essa senha em `.env.example` ou no repositório. O chat exclusivo mantém a mesma sala entre desconexões, mas seu conteúdo é apagado quando o servidor reinicia.
+
 ## Desenvolvimento
 
 ```powershell
@@ -31,6 +33,7 @@ npm test
 ## Variáveis de ambiente
 
 - `PORT`: porta HTTP do servidor. O padrão é `3000`.
+- `EXCLUSIVE_CHAT_PASSWORD`: senha fixa (6 a 128 caracteres) para acessar o chat exclusivo. Configure um valor forte no `.env` local ou nos segredos do serviço de hospedagem; nunca coloque a senha no repositório.
 
 ## Funcionamento
 
@@ -39,8 +42,8 @@ npm test
 - A sala permite até dois participantes simultâneos.
 - Cada participante pode criar um cofre secreto com PIN próprio de 4 dígitos e compartilhar o PIN para outra pessoa acessar.
 - Cofres aceitam fotos e vídeos; o chat também permite gravar, pré-visualizar, enviar ou cancelar áudios de voz.
-- Mensagens e arquivos são temporários e removidos ao encerrar a conversa.
-- Salas e mensagens são mantidas somente em memória RAM.
+- Nas salas comuns, mensagens e arquivos são removidos quando o criador encerra a conversa.
+- O chat exclusivo permanece disponível entre desconexões enquanto o servidor estiver ligado; suas mensagens e arquivos ficam em memória/armazenamento temporário e são apagados ao reiniciar o servidor.
 - Mensagens, figurinhas, respostas e conteúdo dos arquivos (incluindo os do cofre) são criptografados no navegador com AES-GCM antes de chegar ao servidor.
 
 ## Criptografia ponta a ponta

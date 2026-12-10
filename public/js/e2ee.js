@@ -4,6 +4,7 @@
     const cryptoApi = global.crypto;
     const encoder = new TextEncoder();
     const MAX_ENVELOPE_LENGTH = 32000;
+    const EXCLUSIVE_KEY_ITERATIONS = 310000;
 
     function ensureCrypto() {
         if (!cryptoApi?.subtle || !cryptoApi.getRandomValues) {
@@ -65,6 +66,36 @@
 
         const digest = await cryptoApi.subtle.digest("SHA-256", rawKey);
         return bytesToBase64Url(new Uint8Array(digest));
+    }
+
+    async function deriveExclusiveRoomKey(password, roomCode) {
+        ensureCrypto();
+        if (typeof password !== "string" || typeof roomCode !== "string") {
+            throw new Error("A senha do chat exclusivo é inválida.");
+        }
+
+        const material = await cryptoApi.subtle.importKey(
+            "raw",
+            encoder.encode(password),
+            "PBKDF2",
+            false,
+            ["deriveBits"]
+        );
+        const rawKey = new Uint8Array(await cryptoApi.subtle.deriveBits(
+            {
+                name: "PBKDF2",
+                salt: encoder.encode(`anthropic-exclusive-chat:${roomCode}`),
+                iterations: EXCLUSIVE_KEY_ITERATIONS,
+                hash: "SHA-256"
+            },
+            material,
+            256
+        ));
+        const key = bytesToBase64Url(rawKey);
+        return {
+            key,
+            keyVerifier: await createKeyVerifier(key)
+        };
     }
 
     async function encryptJson(key, value) {
@@ -146,6 +177,7 @@
         generateRoomKey,
         importRoomKey,
         createKeyVerifier,
+        deriveExclusiveRoomKey,
         encryptJson,
         decryptJson,
         encryptBytes,

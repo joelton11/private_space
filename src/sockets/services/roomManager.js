@@ -9,6 +9,8 @@ const rooms = new Map();
 const MAX_PARTICIPANTS = 2;
 const MAX_VAULTS = 2;
 const RECONNECT_TIME = 60 * 1000;
+const EXCLUSIVE_KEY_ITERATIONS = 310000;
+let exclusiveRoomCode = null;
 
 // =====================================
 // GERAR CÓDIGOS E SENHAS
@@ -52,20 +54,28 @@ function validateVaultPinHash(vault, pin) {
 // CRIAR SALA
 // =====================================
 
-function createRoom(password, keyVerifier) {
+function createRoom(password, keyVerifier, requestedRoomCode = null) {
 
     if (!password || password.length < 6) {
         throw new Error("A senha deve ter pelo menos 6 caracteres.");
     }
+
     if (!security.validateKeyVerifier(keyVerifier)) {
         throw new Error("A chave de criptografia da sala é inválida.");
     }
 
-    let roomCode;
-
-    do {
-        roomCode = generateRoomCode();
-    } while (rooms.has(roomCode));
+    let roomCode = requestedRoomCode;
+    if (roomCode && !security.validateRoomCode(roomCode)) {
+        throw new Error("Código de sala inválido.");
+    }
+    if (roomCode && rooms.has(roomCode)) {
+        throw new Error("Código de sala já utilizado.");
+    }
+    if (!roomCode) {
+        do {
+            roomCode = generateRoomCode();
+        } while (rooms.has(roomCode));
+    }
 
     const room = {
         id: roomCode,
@@ -91,6 +101,50 @@ function createRoom(password, keyVerifier) {
         id: roomCode,
         link: `/chat?room=${roomCode}`
     };
+}
+
+function getExclusiveRoom(password) {
+    if (!security.validatePassword(password)) {
+        throw new Error(
+            "Configure EXCLUSIVE_CHAT_PASSWORD no arquivo .env com uma senha de 6 a 128 caracteres."
+        );
+    }
+
+    const existingRoom = exclusiveRoomCode
+        ? getRoom(exclusiveRoomCode)
+        : null;
+    if (existingRoom?.active) {
+        if (!validatePassword(existingRoom, password)) {
+            throw new Error("A senha configurada para o chat exclusivo foi alterada.");
+        }
+        return {
+            id: existingRoom.id,
+            link: `/chat?room=${existingRoom.id}`
+        };
+    }
+
+    let roomCode;
+    do {
+        roomCode = generateRoomCode();
+    } while (rooms.has(roomCode));
+
+    const derivedKey = crypto.pbkdf2Sync(
+        password,
+        `anthropic-exclusive-chat:${roomCode}`,
+        EXCLUSIVE_KEY_ITERATIONS,
+        32,
+        "sha256"
+    );
+    const keyVerifier = crypto
+        .createHash("sha256")
+        .update(derivedKey)
+        .digest("base64url");
+    const created = createRoom(password, keyVerifier, roomCode);
+    const room = getRoom(created.id);
+    room.isExclusive = true;
+    exclusiveRoomCode = room.id;
+
+    return created;
 }
 
 // =====================================
@@ -143,6 +197,12 @@ function joinRoom(roomCode, socketId, password, sessionToken = null, keyVerifier
     }
 
     if (room.participants.has(socketId)) {
+        const participant = room.participants.get(socketId);
+        if (participant.reconnectTimer) {
+            clearTimeout(participant.reconnectTimer);
+            participant.reconnectTimer = null;
+        }
+        participant.connected = true;
         return room;
     }
 
@@ -208,6 +268,9 @@ function removeParticipant(roomCode, socketId) {
     if (!participant) return false;
 
     room.participants.delete(socketId);
+    if (room.ownerSocketId === socketId) {
+        room.ownerSocketId = null;
+    }
     return true;
 }
 
@@ -238,12 +301,18 @@ function leaveRoom(roomCode, socketId, onCleanup) {
         const currentParticipant = currentRoom.participants.get(socketId);
         if (currentParticipant?.connected) return;
 
-        if (currentRoom.ownerSocketId === socketId) {
+        if (currentRoom.isExclusive) {
+            removeParticipant(roomCode, socketId);
+        } else if (currentRoom.ownerSocketId === socketId) {
             destroyRoom(roomCode, onCleanup);
         } else {
-            currentRoom.participants.delete(socketId);
+            removeParticipant(roomCode, socketId);
         }
     }, RECONNECT_TIME);
+
+    if (room.isExclusive) {
+        return;
+    }
 
     if (room.ownerSocketId === socketId) {
         if (room.cleanupTimer) {
@@ -312,6 +381,9 @@ function destroyRoom(roomCode, onCleanup) {
     const room = getRoom(roomCode);
 
     if (!room) return;
+    if (room.isExclusive) {
+        throw new Error("O chat exclusivo não pode ser encerrado.");
+    }
 
     room.active = false;
 
@@ -339,6 +411,7 @@ function destroyRoom(roomCode, onCleanup) {
 
 module.exports = {
     createRoom,
+    getExclusiveRoom,
     getRoom,
     joinRoom,
     leaveRoom,

@@ -145,10 +145,23 @@ a {
 
 .hero {
     width: 100%;
-    max-width: 720px;
+    max-width: 1040px;
     margin: auto;
     padding: 85px 24px;
     text-align: center;
+}
+
+.room-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    text-align: left;
+}
+
+.room-options .create-card {
+    max-width: none;
+    margin: 0;
+    min-width: 0;
 }
 
 @media (min-width: 601px) and (min-height: 700px) {
@@ -278,6 +291,7 @@ form input::placeholder {
 ===================================== */
 
 #createButton,
+#exclusiveButton,
 #joinButton,
 #sendButton {
     width: 100%;
@@ -294,6 +308,7 @@ form input::placeholder {
 }
 
 #createButton:hover,
+#exclusiveButton:hover,
 #joinButton:hover,
 #sendButton:hover {
     background: linear-gradient(135deg, #f0c99a, #d5aa78);
@@ -302,12 +317,14 @@ form input::placeholder {
 }
 
 #createButton:active,
+#exclusiveButton:active,
 #joinButton:active,
 #sendButton:active {
     transform: translateY(0);
 }
 
-#createButton span {
+#createButton span,
+#exclusiveButton span {
     float: right;
     font-size: 18px;
 }
@@ -1426,7 +1443,6 @@ form input::placeholder {
 
     html,
     body {
-        min-width: 320px;
         overflow-x: hidden;
     }
 
@@ -1451,22 +1467,55 @@ form input::placeholder {
     }
 
     .hero {
-        min-height: calc(100dvh - 70px);
-        padding: 48px 18px 36px;
+        min-height: 0;
+        flex: 1 0 auto;
+        margin: 0 auto;
+        padding: 32px 18px 28px;
         display: flex;
         flex-direction: column;
-        justify-content: center;
+        justify-content: flex-start;
+    }
+
+    .hero-badge {
+        align-self: center;
+        padding: 8px 13px;
+        font-size: 9px;
+        letter-spacing: 1px;
     }
 
     .hero h1 {
-        margin-top: 24px;
-        font-size: clamp(34px, 11vw, 46px);
-        letter-spacing: -2px;
+        margin-top: 22px;
+        font-size: clamp(34px, 10.5vw, 44px);
+        letter-spacing: -1.8px;
     }
 
     .hero-description {
-        margin: 18px auto 28px;
+        max-width: 390px;
+        margin: 15px auto 22px;
         font-size: 14px;
+        line-height: 1.65;
+    }
+
+    .room-options {
+        width: 100%;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+    }
+
+    .room-options .create-card {
+        padding: 24px 20px;
+    }
+
+    .room-options .create-card > p {
+        margin-bottom: 20px;
+    }
+
+    .room-options .card-icon {
+        margin-bottom: 17px;
+    }
+
+    .room-options h2 {
+        font-size: 19px;
     }
 
     .create-card,
@@ -1554,6 +1603,18 @@ form input::placeholder {
         font-size: 10px;
     }
 
+    .home-container .footer {
+        padding: 16px 12px;
+    }
+
+}
+
+@media (max-width: 800px) {
+    .room-options {
+        width: min(100%, 440px);
+        grid-template-columns: minmax(0, 1fr);
+        margin-inline: auto;
+    }
 }
 
 @media (max-width: 380px) {
