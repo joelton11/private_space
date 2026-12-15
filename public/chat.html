@@ -124,6 +124,12 @@
                                 alt="" draggable="false">
                             <span class="game-picker-card-title">Damas</span>
                         </button>
+                        <button type="button" id="chooseConnectFourButton"
+                            class="game-picker-card" aria-label="Abrir jogo de Lig 4">
+                            <img class="game-picker-thumbnail" src="assets/connect-four-preview.svg"
+                                alt="" draggable="false">
+                            <span class="game-picker-card-title">Lig 4</span>
+                        </button>
                     </div>
                     <p id="gamePickerStatus" class="game-picker-status hidden"
                         role="status" aria-live="polite"></p>
@@ -181,6 +187,23 @@
                             </div>
                         </div>
                     </div>
+                </section>
+
+                <section id="connectFourPanel" class="connect-four-panel hidden"
+                    aria-label="Jogo de Lig 4">
+                    <div class="connect-four-topbar">
+                        <p id="connectFourStatus" class="connect-four-status" role="status"></p>
+                        <button type="button" id="connectFourExitButton"
+                            class="checkers-exit-button" aria-label="Sair do jogo"
+                            title="Sair do jogo">
+                            <span aria-hidden="true">✕</span>
+                        </button>
+                    </div>
+                    <div id="connectFourBoard" class="connect-four-board" role="group"
+                        aria-label="Tabuleiro de Lig 4"></div>
+                    <p class="connect-four-instructions">
+                        Escolha uma coluna para soltar sua peça. Vence quem alinhar quatro.
+                    </p>
                 </section>
 
                 <div id="chatContent" class="chat-content">

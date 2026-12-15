@@ -86,6 +86,7 @@ function createRoom(password, keyVerifier, requestedRoomCode = null) {
 
         messages: [],
         checkersGame: null,
+        connectFourGame: null,
 
         vaults: [],
 
@@ -252,6 +253,7 @@ function joinRoom(roomCode, socketId, password, sessionToken = null, keyVerifier
             [...room.participants.values()].map(item => item.checkersColor)
         );
         participant.mode = "chat";
+        participant.gameType = null;
         participant.checkersColor = assignedColors.has("white") ? "black" : "white";
     }
     room.participants.set(socketId, participant);
@@ -279,8 +281,10 @@ function removeParticipant(roomCode, socketId) {
     room.participants.delete(socketId);
     if (room.isExclusive) {
         room.checkersGame = null;
+        room.connectFourGame = null;
         for (const remainingParticipant of room.participants.values()) {
             remainingParticipant.mode = "chat";
+            remainingParticipant.gameType = null;
         }
     }
     if (room.ownerSocketId === socketId) {

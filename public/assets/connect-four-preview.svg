@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480">
+  <defs>
+    <radialGradient id="background" cx="50%" cy="35%" r="75%">
+      <stop offset="0" stop-color="#293b52"/>
+      <stop offset="1" stop-color="#10141d"/>
+    </radialGradient>
+    <linearGradient id="board" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4388d4"/>
+      <stop offset="1" stop-color="#1755a3"/>
+    </linearGradient>
+    <radialGradient id="red" cx="35%" cy="25%" r="80%">
+      <stop offset="0" stop-color="#ff9a87"/>
+      <stop offset="1" stop-color="#d83239"/>
+    </radialGradient>
+    <radialGradient id="yellow" cx="35%" cy="25%" r="80%">
+      <stop offset="0" stop-color="#fff5a8"/>
+      <stop offset="1" stop-color="#f0ad27"/>
+    </radialGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="14" stdDeviation="12" flood-color="#000" flood-opacity=".5"/>
+    </filter>
+  </defs>
+  <rect width="640" height="480" fill="url(#background)"/>
+  <circle cx="320" cy="210" r="205" fill="#6fb4ff" opacity=".06"/>
+  <g filter="url(#shadow)">
+    <rect x="128" y="46" width="384" height="328" rx="24" fill="url(#board)"/>
+    <g fill="#101825">
+      <circle cx="164" cy="88" r="20"/><circle cx="216" cy="88" r="20"/>
+      <circle cx="268" cy="88" r="20"/><circle cx="320" cy="88" r="20"/>
+      <circle cx="372" cy="88" r="20"/><circle cx="424" cy="88" r="20"/>
+      <circle cx="476" cy="88" r="20"/>
+      <circle cx="164" cy="140" r="20"/><circle cx="216" cy="140" r="20"/>
+      <circle cx="268" cy="140" r="20"/><circle cx="320" cy="140" r="20"/>
+      <circle cx="372" cy="140" r="20"/><circle cx="424" cy="140" r="20"/>
+      <circle cx="476" cy="140" r="20"/>
+      <circle cx="164" cy="192" r="20"/><circle cx="216" cy="192" r="20"/>
+      <circle cx="268" cy="192" r="20"/><circle cx="320" cy="192" r="20"/>
+      <circle cx="372" cy="192" r="20"/><circle cx="424" cy="192" r="20"/>
+      <circle cx="476" cy="192" r="20"/>
+      <circle cx="164" cy="244" r="20"/><circle cx="216" cy="244" r="20"/>
+      <circle cx="268" cy="244" r="20"/><circle cx="320" cy="244" r="20"/>
+      <circle cx="372" cy="244" r="20"/><circle cx="424" cy="244" r="20"/>
+      <circle cx="476" cy="244" r="20"/>
+      <circle cx="164" cy="296" r="20"/><circle cx="216" cy="296" r="20"/>
+      <circle cx="268" cy="296" r="20"/><circle cx="320" cy="296" r="20"/>
+      <circle cx="372" cy="296" r="20"/><circle cx="424" cy="296" r="20"/>
+      <circle cx="476" cy="296" r="20"/>
+      <circle cx="164" cy="348" r="20"/><circle cx="216" cy="348" r="20"/>
+      <circle cx="268" cy="348" r="20"/><circle cx="320" cy="348" r="20"/>
+      <circle cx="372" cy="348" r="20"/><circle cx="424" cy="348" r="20"/>
+      <circle cx="476" cy="348" r="20"/>
+    </g>
+    <g>
+      <circle cx="164" cy="348" r="17" fill="url(#red)"/>
+      <circle cx="216" cy="348" r="17" fill="url(#yellow)"/>
+      <circle cx="268" cy="348" r="17" fill="url(#red)"/>
+      <circle cx="320" cy="348" r="17" fill="url(#yellow)"/>
+      <circle cx="216" cy="296" r="17" fill="url(#red)"/>
+      <circle cx="320" cy="296" r="17" fill="url(#red)"/>
+      <circle cx="372" cy="296" r="17" fill="url(#yellow)"/>
+      <circle cx="424" cy="296" r="17" fill="url(#red)"/>
+      <circle cx="268" cy="244" r="17" fill="url(#yellow)"/>
+      <circle cx="372" cy="244" r="17" fill="url(#red)"/>
+      <circle cx="424" cy="244" r="17" fill="url(#yellow)"/>
+      <circle cx="372" cy="192" r="17" fill="url(#yellow)"/>
+      <circle cx="424" cy="192" r="17" fill="url(#red)"/>
+      <circle cx="424" cy="140" r="17" fill="url(#yellow)"/>
+    </g>
+  </g>
+  <path d="M92 420h456" stroke="#8dc4ff" stroke-opacity=".25"/>
+  <circle cx="320" cy="420" r="3" fill="#9bcfff"/>
+</svg>

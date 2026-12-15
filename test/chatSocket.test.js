@@ -281,7 +281,7 @@ test("only the other participant can mark an encrypted message as read", () => {
     roomManager.destroyRoom(created.id);
 });
 
-test("exclusive mode starts checkers only after both participants opt in", () => {
+test("exclusive mode starts checkers only after both participants choose it", () => {
     let onConnection;
     const broadcasts = [];
     const io = {
@@ -314,7 +314,10 @@ test("exclusive mode starts checkers only after both participants opt in", () =>
     }
 
     let firstModeResponse;
-    white.trigger("set-exclusive-mode", { mode: "game" }, response => {
+    white.trigger("set-exclusive-mode", {
+        mode: "game",
+        gameType: "checkers"
+    }, response => {
         firstModeResponse = response;
     });
     assert.equal(firstModeResponse.success, true);
@@ -323,7 +326,10 @@ test("exclusive mode starts checkers only after both participants opt in", () =>
     assert.equal(room.participants.get(black.id).mode, "chat");
 
     let secondModeResponse;
-    black.trigger("set-exclusive-mode", { mode: "game" }, response => {
+    black.trigger("set-exclusive-mode", {
+        mode: "game",
+        gameType: "checkers"
+    }, response => {
         secondModeResponse = response;
     });
     assert.equal(secondModeResponse.success, true);
@@ -357,6 +363,96 @@ test("exclusive mode starts checkers only after both participants opt in", () =>
     assert.equal(room.checkersGame, null);
     assert.equal(room.participants.get(white.id).mode, "chat");
     assert.equal(room.participants.get(black.id).mode, "chat");
+    room.isExclusive = false;
+    roomManager.destroyRoom(created.id);
+});
+
+test("exclusive mode starts Connect Four when both participants choose the same game", () => {
+    let onConnection;
+    const broadcasts = [];
+    const io = {
+        on(event, handler) {
+            if (event === "connection") onConnection = handler;
+        },
+        to() {
+            return {
+                emit(event, payload) {
+                    broadcasts.push({ event, payload });
+                }
+            };
+        }
+    };
+    configureChatSocket(io);
+
+    const created = roomManager.createRoom("secret123", testKeyVerifier);
+    const room = roomManager.getRoom(created.id);
+    room.isExclusive = true;
+    const red = createSocket("connect-four-red");
+    const yellow = createSocket("connect-four-yellow");
+    onConnection(red);
+    onConnection(yellow);
+    for (const socket of [red, yellow]) {
+        socket.trigger("join-room", {
+            roomCode: created.id,
+            password: "secret123",
+            keyVerifier: testKeyVerifier
+        }, () => {});
+    }
+
+    red.trigger("set-exclusive-mode", {
+        mode: "game",
+        gameType: "checkers"
+    }, () => {});
+    yellow.trigger("set-exclusive-mode", {
+        mode: "game",
+        gameType: "connect-four"
+    }, () => {});
+    assert.equal(room.checkersGame, null);
+    assert.equal(room.connectFourGame, null);
+    assert.equal(
+        broadcasts.filter(item => item.event === "exclusive-state").slice(-2)[0].payload.ready,
+        false
+    );
+
+    let selectionResponse;
+    red.trigger("set-exclusive-mode", {
+        mode: "game",
+        gameType: "connect-four"
+    }, response => { selectionResponse = response; });
+    assert.equal(selectionResponse.success, true);
+    assert.ok(room.connectFourGame);
+    assert.equal(room.checkersGame, null);
+
+    const states = broadcasts
+        .filter(item => item.event === "exclusive-state")
+        .slice(-2)
+        .map(item => item.payload);
+    assert.deepEqual(states.map(state => state.ready), [true, true]);
+    assert.deepEqual(states.map(state => state.game.playerColor), ["red", "yellow"]);
+    assert.equal(states[0].game.board.length, 6);
+    assert.equal(states[0].game.board[0].length, 7);
+
+    let moveResponse;
+    red.trigger("connect-four-move", { column: 0 }, response => {
+        moveResponse = response;
+    });
+    assert.equal(moveResponse.success, true);
+    assert.equal(room.connectFourGame.board[5][0], "red");
+    assert.equal(room.connectFourGame.turn, "yellow");
+
+    let outOfTurnResponse;
+    red.trigger("connect-four-move", { column: 1 }, response => {
+        outOfTurnResponse = response;
+    });
+    assert.equal(outOfTurnResponse.success, false);
+    assert.match(outOfTurnResponse.message, /Aguarde sua vez/);
+
+    red.trigger("set-exclusive-mode", { mode: "chat" }, response => {
+        assert.equal(response.success, true);
+    });
+    assert.equal(room.connectFourGame, null);
+    assert.equal(room.participants.get(red.id).gameType, null);
+    assert.equal(room.participants.get(yellow.id).gameType, null);
     room.isExclusive = false;
     roomManager.destroyRoom(created.id);
 });

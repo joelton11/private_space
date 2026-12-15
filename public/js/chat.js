@@ -59,6 +59,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const gamePickerPanel = document.getElementById("gamePickerPanel");
     const gamePickerStatus = document.getElementById("gamePickerStatus");
     const chooseCheckersButton = document.getElementById("chooseCheckersButton");
+    const chooseConnectFourButton = document.getElementById("chooseConnectFourButton");
     const chatPage = document.querySelector(".chat-page");
     const chatContent = document.getElementById("chatContent");
     const checkersPanel = document.getElementById("checkersPanel");
@@ -77,6 +78,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const blackPlayerCard = document.getElementById("blackPlayerCard");
     const whitePieceCount = document.getElementById("whitePieceCount");
     const blackPieceCount = document.getElementById("blackPieceCount");
+    const connectFourPanel = document.getElementById("connectFourPanel");
+    const connectFourStatus = document.getElementById("connectFourStatus");
+    const connectFourBoard = document.getElementById("connectFourBoard");
+    const connectFourExitButton = document.getElementById("connectFourExitButton");
     const encryptionStatus = document.getElementById("encryptionStatus");
     const copyInviteButton = document.getElementById("copyInviteButton");
     const leaveButton = document.getElementById("leaveButton");
@@ -122,6 +127,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let gameMenuOpen = false;
     let selectedCheckersSquare = null;
     let checkersMovePending = false;
+    let connectFourMovePending = false;
     let vaultRenderGeneration = 0;
     let mediaRecorder = null;
     let voiceChunks = [];
@@ -1028,7 +1034,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    function exitCheckersToChat() {
+    function exitGameToChat() {
         checkersEndOverlay.classList.add("hidden");
         socket.emit("set-exclusive-mode", { mode: "chat" }, response => {
             if (!response?.success) {
@@ -1039,8 +1045,9 @@ document.addEventListener("DOMContentLoaded", () => {
         exitCheckersFullscreen();
     }
 
-    checkersExitButton.addEventListener("click", exitCheckersToChat);
-    checkersBackToChat.addEventListener("click", exitCheckersToChat);
+    checkersExitButton.addEventListener("click", exitGameToChat);
+    connectFourExitButton.addEventListener("click", exitGameToChat);
+    checkersBackToChat.addEventListener("click", exitGameToChat);
     checkersLeaveConversation.addEventListener("click", () => leaveButton.click());
 
     function renderCheckersGame(game) {
@@ -1081,8 +1088,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (game.status === "finished") {
             checkersStatus.textContent = game.winner === game.playerColor
-                ? "Você venceu! Para jogar outra partida, voltem ao chat e escolham Jogar damas."
-                : "A outra pessoa venceu. Para jogar outra partida, voltem ao chat e escolham Jogar damas.";
+                ? "Você venceu! Para jogar outra partida, voltem ao chat e escolham Jogar > Damas."
+                : "A outra pessoa venceu. Para jogar outra partida, voltem ao chat e escolham Jogar > Damas.";
             const playerWon = game.winner === game.playerColor;
             checkersEndIcon.textContent = playerWon ? "♛" : "♟";
             checkersEndTitle.textContent = playerWon ? "Você venceu!" : "Fim de partida";
@@ -1155,9 +1162,72 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
+    function renderConnectFourGame(game) {
+        connectFourBoard.innerHTML = "";
+        const colorNames = { red: "vermelhas", yellow: "amarelas" };
+        const winningCells = new Set(
+            (game.winningCells || []).map(cell => `${cell.row}:${cell.column}`)
+        );
+
+        if (game.status === "finished") {
+            connectFourStatus.textContent = game.winner
+                ? game.winner === game.playerColor
+                    ? "Você venceu o Lig 4! Volte ao chat para jogar novamente."
+                    : `As peças ${colorNames[game.winner]} venceram. Volte ao chat para jogar novamente.`
+                : "Empate! Volte ao chat para iniciar outra partida.";
+        } else {
+            connectFourStatus.textContent = game.turn === game.playerColor
+                ? `Sua vez — você joga com as peças ${colorNames[game.playerColor]}.`
+                : `Vez das peças ${colorNames[game.turn]}; aguarde sua jogada.`;
+        }
+
+        for (let column = 0; column < 7; column += 1) {
+            const columnButton = document.createElement("button");
+            columnButton.type = "button";
+            columnButton.className = "connect-four-column";
+            columnButton.dataset.column = String(column);
+            columnButton.disabled = game.status !== "playing" ||
+                game.turn !== game.playerColor ||
+                game.board[0][column] !== null;
+            columnButton.setAttribute(
+                "aria-label",
+                `Soltar peça na coluna ${column + 1}${
+                    game.board[0][column] !== null ? ", coluna cheia" : ""
+                }`
+            );
+
+            for (let row = 0; row < 6; row += 1) {
+                const slot = document.createElement("span");
+                slot.className = "connect-four-slot";
+                const pieceColor = game.board[row][column];
+                if (pieceColor) {
+                    const piece = document.createElement("span");
+                    piece.className = `connect-four-piece is-${pieceColor}`;
+                    piece.setAttribute("aria-hidden", "true");
+                    slot.appendChild(piece);
+                }
+                if (
+                    game.lastMove?.row === row &&
+                    game.lastMove?.column === column
+                ) {
+                    slot.classList.add("is-last-drop");
+                }
+                if (winningCells.has(`${row}:${column}`)) {
+                    slot.classList.add("is-winning");
+                }
+                columnButton.appendChild(slot);
+            }
+            connectFourBoard.appendChild(columnButton);
+        }
+    }
+
     function setGamePickerStatus(message) {
         gamePickerStatus.textContent = message;
         gamePickerStatus.classList.toggle("hidden", !message);
+    }
+
+    function getGameName(gameType) {
+        return gameType === "connect-four" ? "Lig 4" : "Damas";
     }
 
     function updateExclusiveState(state) {
@@ -1166,6 +1236,7 @@ document.addEventListener("DOMContentLoaded", () => {
         exclusiveState = state;
         selectedCheckersSquare = null;
         checkersMovePending = false;
+        connectFourMovePending = false;
         const otherPlayer = state.players.find(player => player.socketId !== socketId);
         const showGamePicker = !state.ready && (
             gameMenuOpen ||
@@ -1177,8 +1248,24 @@ document.addEventListener("DOMContentLoaded", () => {
             button.setAttribute("aria-pressed", String(selected));
         });
         openGamesButton.setAttribute("aria-pressed", String(state.playerMode === "game"));
-        checkersPanel.classList.toggle("hidden", !state.ready);
+        chooseCheckersButton.setAttribute(
+            "aria-pressed",
+            String(state.playerMode === "game" && state.gameType === "checkers")
+        );
+        chooseConnectFourButton.setAttribute(
+            "aria-pressed",
+            String(state.playerMode === "game" && state.gameType === "connect-four")
+        );
+        checkersPanel.classList.toggle(
+            "hidden",
+            !state.ready || state.gameType !== "checkers"
+        );
+        connectFourPanel.classList.toggle(
+            "hidden",
+            !state.ready || state.gameType !== "connect-four"
+        );
         gamePickerPanel.classList.toggle("hidden", !showGamePicker);
+        openGamesButton.setAttribute("aria-expanded", String(showGamePicker));
         chatContent.classList.toggle("hidden", state.ready || showGamePicker);
         chatPage.classList.toggle(
             "is-game-active",
@@ -1186,11 +1273,11 @@ document.addEventListener("DOMContentLoaded", () => {
         );
         if (state.ready) {
             gameMenuOpen = false;
-            openGamesButton.setAttribute("aria-expanded", "false");
         }
         if (!state.ready) {
             checkersEndOverlay.classList.add("hidden");
             exitCheckersFullscreen();
+            connectFourBoard.innerHTML = "";
         }
 
         if (!state.ready) {
@@ -1198,27 +1285,45 @@ document.addEventListener("DOMContentLoaded", () => {
                 exclusiveModeStatus.textContent = "Aguardando a outra pessoa entrar.";
                 checkersStatus.textContent = "A partida ficará disponível quando a outra pessoa entrar.";
                 setGamePickerStatus(state.playerMode === "game"
-                    ? "Aguardando a outra pessoa entrar na partida."
+                    ? `Aguardando a outra pessoa entrar em ${getGameName(state.gameType)}.`
                     : "");
+            } else if (
+                state.playerMode === "game" &&
+                otherPlayer.mode === "game" &&
+                otherPlayer.gameType !== state.gameType
+            ) {
+                exclusiveModeStatus.textContent = "Vocês escolheram jogos diferentes.";
+                setGamePickerStatus(
+                    `Você escolheu ${getGameName(state.gameType)} e a outra pessoa escolheu ${getGameName(otherPlayer.gameType)}. Escolham o mesmo jogo para começar.`
+                );
             } else if (state.playerMode === "game") {
-                exclusiveModeStatus.textContent = "Aguardando a outra pessoa escolher um jogo.";
-                setGamePickerStatus("Aguardando a outra pessoa entrar na partida.");
+                exclusiveModeStatus.textContent =
+                    `Aguardando a outra pessoa escolher ${getGameName(state.gameType)}.`;
+                setGamePickerStatus(
+                    `Aguardando a outra pessoa selecionar ${getGameName(state.gameType)}.`
+                );
             } else if (otherPlayer.mode === "game") {
-                exclusiveModeStatus.textContent = "A outra pessoa quer jogar.";
-                setGamePickerStatus("A outra pessoa está esperando. Selecione Damas para entrar.");
+                exclusiveModeStatus.textContent =
+                    `A outra pessoa quer jogar ${getGameName(otherPlayer.gameType)}.`;
+                setGamePickerStatus(
+                    `A outra pessoa está esperando. Selecione ${getGameName(otherPlayer.gameType)} para entrar.`
+                );
             } else {
                 exclusiveModeStatus.textContent = "Escolha conversar ou jogar.";
                 setGamePickerStatus("");
             }
             checkersBoard.innerHTML = "";
+            connectFourBoard.innerHTML = "";
             previousCheckersSignature = null;
             return;
         }
 
         setGamePickerStatus("");
-        exclusiveModeStatus.textContent = "Partida em andamento.";
-        if (state.game) {
+        exclusiveModeStatus.textContent = `Partida de ${getGameName(state.gameType)} em andamento.`;
+        if (state.gameType === "checkers" && state.game) {
             renderCheckersGame(state.game);
+        } else if (state.gameType === "connect-four" && state.game) {
+            renderConnectFourGame(state.game);
         }
     }
 
@@ -1228,29 +1333,35 @@ document.addEventListener("DOMContentLoaded", () => {
         gamePickerPanel.classList.remove("hidden");
         chatContent.classList.add("hidden");
         openGamesButton.setAttribute("aria-expanded", "true");
-        setGamePickerStatus(
-            exclusiveState?.players.some(player =>
-                player.socketId !== socketId && player.mode === "game"
-            )
-                ? "A outra pessoa está esperando. Selecione Damas para entrar."
-                : ""
+        const waitingPlayer = exclusiveState?.players.find(player =>
+            player.socketId !== socketId && player.mode === "game"
         );
+        setGamePickerStatus(waitingPlayer
+            ? `A outra pessoa está esperando para jogar ${getGameName(waitingPlayer.gameType)}.`
+            : "");
     });
 
-    chooseCheckersButton.addEventListener("click", () => {
+    function chooseGame(gameType) {
         gameMenuOpen = true;
         enterCheckersFullscreen();
-        setGamePickerStatus("Aguardando a outra pessoa entrar na partida.");
-        socket.emit("set-exclusive-mode", { mode: "game" }, response => {
+        setGamePickerStatus(
+            `Aguardando a outra pessoa selecionar ${getGameName(gameType)}.`
+        );
+        socket.emit("set-exclusive-mode", { mode: "game", gameType }, response => {
             if (!response?.success) {
                 setGamePickerStatus(
-                    response?.message || "Não foi possível iniciar Damas."
+                    response?.message ||
+                    `Não foi possível iniciar ${getGameName(gameType)}.`
                 );
-                return;
             }
-            openGamesButton.setAttribute("aria-expanded", "false");
         });
-    });
+    }
+
+    chooseCheckersButton.addEventListener("click", () => chooseGame("checkers"));
+    chooseConnectFourButton.addEventListener(
+        "click",
+        () => chooseGame("connect-four")
+    );
 
     exclusiveModeControls.addEventListener("click", event => {
         const button = event.target.closest("[data-exclusive-mode]");
@@ -1339,6 +1450,32 @@ document.addEventListener("DOMContentLoaded", () => {
         } else {
             checkersStatus.textContent = "Escolha uma das casas destacadas.";
         }
+    });
+
+    connectFourBoard.addEventListener("click", event => {
+        const columnButton = event.target.closest(".connect-four-column");
+        if (
+            !columnButton ||
+            !exclusiveState?.ready ||
+            exclusiveState.gameType !== "connect-four" ||
+            !exclusiveState.game ||
+            connectFourMovePending
+        ) {
+            return;
+        }
+
+        const game = exclusiveState.game;
+        const column = Number(columnButton.dataset.column);
+        connectFourMovePending = true;
+        connectFourStatus.textContent = "Enviando jogada...";
+        socket.emit("connect-four-move", { column }, response => {
+            connectFourMovePending = false;
+            if (!response?.success) {
+                renderConnectFourGame(game);
+                connectFourStatus.textContent =
+                    response?.message || "Não foi possível realizar essa jogada.";
+            }
+        });
     });
 
     joinRoomForm.addEventListener("submit", async (event) => {

@@ -4,6 +4,32 @@ const messageService = require("./services/messageService");
 const cleanupService = require("./services/cleanupService");
 const security = require("./utils/security");
 const checkersService = require("./services/checkersService");
+const connectFourService = require("./services/connectFourService");
+
+const GAME_TYPES = new Set(["checkers", "connect-four"]);
+
+function getPlayerColor(participant, gameType) {
+    if (gameType === "connect-four") {
+        return participant.checkersColor === "white" ? "red" : "yellow";
+    }
+    return participant.checkersColor;
+}
+
+function getRoomGameState(room, participant, gameType) {
+    if (gameType === "checkers" && room.checkersGame) {
+        return checkersService.getPlayerState(
+            room.checkersGame,
+            participant.checkersColor
+        );
+    }
+    if (gameType === "connect-four" && room.connectFourGame) {
+        return connectFourService.getPlayerState(
+            room.connectFourGame,
+            getPlayerColor(participant, gameType)
+        );
+    }
+    return null;
+}
 
 function getExclusiveState(room, socketId) {
     const participant = room.participants.get(socketId);
@@ -11,23 +37,24 @@ function getExclusiveState(room, socketId) {
 
     const connectedParticipants = [...room.participants.values()]
         .filter(item => item.connected);
+    const gameType = participant.gameType || null;
     const ready = connectedParticipants.length === 2 &&
-        connectedParticipants.every(item => item.mode === "game");
+        connectedParticipants.every(item =>
+            item.mode === "game" && item.gameType === gameType
+        ) &&
+        GAME_TYPES.has(gameType);
 
     return {
         players: connectedParticipants.map(item => ({
             socketId: item.socketId,
             mode: item.mode,
-            color: item.checkersColor
+            color: item.checkersColor,
+            gameType: item.gameType || null
         })),
         playerMode: participant.mode,
+        gameType,
         ready,
-        game: ready && room.checkersGame
-            ? checkersService.getPlayerState(
-                room.checkersGame,
-                participant.checkersColor
-            )
-            : null
+        game: ready ? getRoomGameState(room, participant, gameType) : null
     };
 }
 
@@ -233,6 +260,7 @@ function configureChatSocket(io) {
                 const room = roomCode ? roomManager.getRoom(roomCode) : null;
                 const participant = room?.participants.get(socket.id);
                 const mode = payload?.mode;
+                const gameType = payload?.gameType;
 
                 if (!room?.isExclusive || !participant?.connected) {
                     throw new Error("Este recurso está disponível apenas no chat exclusivo.");
@@ -240,22 +268,42 @@ function configureChatSocket(io) {
                 if (mode !== "chat" && mode !== "game") {
                     throw new Error("Modo inválido.");
                 }
+                if (mode === "game" && !GAME_TYPES.has(gameType)) {
+                    throw new Error("Escolha um jogo válido.");
+                }
+                const activeGameType = room.checkersGame
+                    ? "checkers"
+                    : room.connectFourGame
+                        ? "connect-four"
+                        : null;
+                if (mode === "game" && activeGameType && gameType !== activeGameType) {
+                    throw new Error("Volte ao chat antes de trocar de jogo.");
+                }
 
                 const connectedParticipants = [...room.participants.values()]
                     .filter(item => item.connected);
-                if (mode === "chat" && room.checkersGame) {
+                if (mode === "chat" && activeGameType) {
                     for (const roomParticipant of room.participants.values()) {
                         roomParticipant.mode = "chat";
+                        roomParticipant.gameType = null;
                     }
                     room.checkersGame = null;
+                    room.connectFourGame = null;
                 } else {
                     participant.mode = mode;
+                    participant.gameType = mode === "game" ? gameType : null;
                 }
 
                 const gameReady = connectedParticipants.length === 2 &&
-                    connectedParticipants.every(item => item.mode === "game");
-                if (gameReady && !room.checkersGame) {
-                    room.checkersGame = checkersService.createGame();
+                    connectedParticipants.every(item =>
+                        item.mode === "game" && item.gameType === gameType
+                    );
+                if (gameReady && !activeGameType) {
+                    if (gameType === "checkers") {
+                        room.checkersGame = checkersService.createGame();
+                    } else {
+                        room.connectFourGame = connectFourService.createGame();
+                    }
                 }
 
                 broadcastExclusiveState(io, room);
@@ -274,7 +322,9 @@ function configureChatSocket(io) {
                     ? [...room.participants.values()].filter(item => item.connected)
                     : [];
                 const gameReady = connectedParticipants.length === 2 &&
-                    connectedParticipants.every(item => item.mode === "game");
+                    connectedParticipants.every(item =>
+                        item.mode === "game" && item.gameType === "checkers"
+                    );
 
                 if (
                     !room?.isExclusive ||
@@ -290,6 +340,40 @@ function configureChatSocket(io) {
                     participant.checkersColor,
                     payload?.from,
                     payload?.to
+                );
+                broadcastExclusiveState(io, room);
+                callback?.({ success: true });
+            } catch (error) {
+                callback?.({ success: false, message: error.message });
+            }
+        });
+
+        socket.on("connect-four-move", (payload, callback) => {
+            try {
+                const roomCode = socketRooms.get(socket.id);
+                const room = roomCode ? roomManager.getRoom(roomCode) : null;
+                const participant = room?.participants.get(socket.id);
+                const connectedParticipants = room
+                    ? [...room.participants.values()].filter(item => item.connected)
+                    : [];
+                const gameReady = connectedParticipants.length === 2 &&
+                    connectedParticipants.every(item =>
+                        item.mode === "game" && item.gameType === "connect-four"
+                    );
+
+                if (
+                    !room?.isExclusive ||
+                    !participant?.connected ||
+                    !gameReady ||
+                    !room.connectFourGame
+                ) {
+                    throw new Error("A partida ainda não está disponível.");
+                }
+
+                connectFourService.playMove(
+                    room.connectFourGame,
+                    getPlayerColor(participant, "connect-four"),
+                    payload?.column
                 );
                 broadcastExclusiveState(io, room);
                 callback?.({ success: true });
