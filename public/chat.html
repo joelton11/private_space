@@ -102,24 +102,85 @@
                     <div id="exclusiveModeControls" class="exclusive-mode-controls hidden"
                         aria-label="Modo do chat exclusivo">
                         <span id="exclusiveModeStatus" role="status">
-                            Escolha conversar ou jogar damas.
+                            Escolha conversar ou jogar.
                         </span>
                         <button type="button" data-exclusive-mode="chat"
                             aria-pressed="true">Conversar</button>
-                        <button type="button" data-exclusive-mode="game"
-                            aria-pressed="false">Jogar damas</button>
+                        <button type="button" id="openGamesButton"
+                            aria-pressed="false" aria-expanded="false"
+                            aria-controls="gamePickerPanel">
+                            Jogar
+                        </button>
                     </div>
 
                 </div>
 
+                <section id="gamePickerPanel" class="game-picker-panel hidden"
+                    aria-label="Escolha um jogo">
+                    <div class="game-picker-options">
+                        <button type="button" id="chooseCheckersButton"
+                            class="game-picker-card" aria-label="Abrir jogo de damas">
+                            <img class="game-picker-thumbnail" src="assets/checkers-preview.svg"
+                                alt="" draggable="false">
+                            <span class="game-picker-card-title">Damas</span>
+                        </button>
+                    </div>
+                    <p id="gamePickerStatus" class="game-picker-status hidden"
+                        role="status" aria-live="polite"></p>
+                </section>
+
                 <section id="checkersPanel" class="checkers-panel hidden"
                     aria-label="Jogo de damas">
-                    <p id="checkersStatus" class="checkers-status" role="status"></p>
+                    <div class="checkers-topbar">
+                        <p id="checkersStatus" class="checkers-status" role="status"></p>
+                        <button type="button" id="checkersSoundButton"
+                            class="checkers-sound-button" aria-pressed="true"
+                            aria-label="Desativar sons" title="Desativar sons">
+                            <span aria-hidden="true">🔊</span>
+                        </button>
+                        <button type="button" id="checkersExitButton"
+                            class="checkers-exit-button" aria-label="Sair do jogo"
+                            title="Sair do jogo">
+                            <span aria-hidden="true">✕</span>
+                        </button>
+                    </div>
+                    <div id="checkersScoreboard" class="checkers-scoreboard" aria-label="Placar da partida">
+                        <div id="whitePlayerCard" class="checkers-player is-white">
+                            <span class="checkers-player-dot"></span>
+                            <span class="checkers-player-name">Brancas</span>
+                            <strong id="whitePieceCount">12</strong>
+                        </div>
+                        <div class="checkers-turn-indicator" aria-hidden="true">
+                            <span></span>
+                        </div>
+                        <div id="blackPlayerCard" class="checkers-player is-black">
+                            <strong id="blackPieceCount">12</strong>
+                            <span class="checkers-player-name">Pretas</span>
+                            <span class="checkers-player-dot"></span>
+                        </div>
+                    </div>
                     <div id="checkersBoard" class="checkers-board" role="grid"
                         aria-label="Tabuleiro de damas"></div>
                     <p class="checkers-instructions">
                         Capturas são obrigatórias; continue capturando com a mesma peça até encerrar a sequência.
                     </p>
+                    <div id="checkersEndOverlay" class="checkers-end-overlay hidden"
+                        role="dialog" aria-modal="true" aria-labelledby="checkersEndTitle">
+                        <div class="checkers-end-card">
+                            <div id="checkersEndIcon" class="checkers-end-icon" aria-hidden="true">♛</div>
+                            <p class="checkers-end-kicker">Fim da partida</p>
+                            <h2 id="checkersEndTitle">Partida encerrada</h2>
+                            <p id="checkersEndMessage"></p>
+                            <div class="checkers-end-actions">
+                                <button type="button" id="checkersBackToChat" class="checkers-end-primary">
+                                    Voltar ao chat
+                                </button>
+                                <button type="button" id="checkersLeaveConversation" class="checkers-end-secondary">
+                                    Sair da conversa
+                                </button>
+                            </div>
+                        </div>
+                    </div>
                 </section>
 
                 <div id="chatContent" class="chat-content">

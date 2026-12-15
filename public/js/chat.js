@@ -55,11 +55,28 @@ document.addEventListener("DOMContentLoaded", () => {
     const participantsCount = document.getElementById("participantsCount");
     const exclusiveModeControls = document.getElementById("exclusiveModeControls");
     const exclusiveModeStatus = document.getElementById("exclusiveModeStatus");
+    const openGamesButton = document.getElementById("openGamesButton");
+    const gamePickerPanel = document.getElementById("gamePickerPanel");
+    const gamePickerStatus = document.getElementById("gamePickerStatus");
+    const chooseCheckersButton = document.getElementById("chooseCheckersButton");
     const chatPage = document.querySelector(".chat-page");
     const chatContent = document.getElementById("chatContent");
     const checkersPanel = document.getElementById("checkersPanel");
     const checkersStatus = document.getElementById("checkersStatus");
     const checkersBoard = document.getElementById("checkersBoard");
+    const checkersSoundButton = document.getElementById("checkersSoundButton");
+    const checkersExitButton = document.getElementById("checkersExitButton");
+    const checkersEndOverlay = document.getElementById("checkersEndOverlay");
+    const checkersEndIcon = document.getElementById("checkersEndIcon");
+    const checkersEndTitle = document.getElementById("checkersEndTitle");
+    const checkersEndMessage = document.getElementById("checkersEndMessage");
+    const checkersBackToChat = document.getElementById("checkersBackToChat");
+    const checkersLeaveConversation = document.getElementById("checkersLeaveConversation");
+    const checkersScoreboard = document.getElementById("checkersScoreboard");
+    const whitePlayerCard = document.getElementById("whitePlayerCard");
+    const blackPlayerCard = document.getElementById("blackPlayerCard");
+    const whitePieceCount = document.getElementById("whitePieceCount");
+    const blackPieceCount = document.getElementById("blackPieceCount");
     const encryptionStatus = document.getElementById("encryptionStatus");
     const copyInviteButton = document.getElementById("copyInviteButton");
     const leaveButton = document.getElementById("leaveButton");
@@ -102,6 +119,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let canCreateVault = false;
     let isExclusive = false;
     let exclusiveState = null;
+    let gameMenuOpen = false;
     let selectedCheckersSquare = null;
     let checkersMovePending = false;
     let vaultRenderGeneration = 0;
@@ -113,6 +131,9 @@ document.addEventListener("DOMContentLoaded", () => {
     let voicePreviewUrl = null;
     let typingStopTimer = null;
     let isTyping = false;
+    let checkersSoundEnabled = true;
+    let checkersAudioContext = null;
+    let previousCheckersSignature = null;
     let messageRenderQueue = Promise.resolve();
     const messageMediaUrls = new Set();
     const vaultMediaUrls = new Set();
@@ -930,6 +951,98 @@ document.addEventListener("DOMContentLoaded", () => {
             });
     }
 
+    function getCheckersAudioContext() {
+        if (!checkersSoundEnabled) return null;
+        if (!checkersAudioContext) {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContext) return null;
+            checkersAudioContext = new AudioContext();
+        }
+        if (checkersAudioContext.state === "suspended") {
+            checkersAudioContext.resume();
+        }
+        return checkersAudioContext;
+    }
+
+    function playCheckersTone(notes, duration = 0.07) {
+        const context = getCheckersAudioContext();
+        if (!context) return;
+
+        const start = context.currentTime;
+        notes.forEach((frequency, index) => {
+            const oscillator = context.createOscillator();
+            const gain = context.createGain();
+            const noteStart = start + index * duration * 0.72;
+
+            oscillator.type = "sine";
+            oscillator.frequency.setValueAtTime(frequency, noteStart);
+            gain.gain.setValueAtTime(0.0001, noteStart);
+            gain.gain.exponentialRampToValueAtTime(0.09, noteStart + 0.012);
+            gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + duration);
+            oscillator.connect(gain);
+            gain.connect(context.destination);
+            oscillator.start(noteStart);
+            oscillator.stop(noteStart + duration);
+        });
+    }
+
+    function playCheckersSound(eventName) {
+        if (!checkersSoundEnabled) return;
+        if (eventName === "select") playCheckersTone([520], 0.05);
+        if (eventName === "move") playCheckersTone([260, 390], 0.08);
+        if (eventName === "capture") playCheckersTone([220, 330, 520], 0.09);
+        if (eventName === "turn") playCheckersTone([440, 660], 0.08);
+        if (eventName === "win") playCheckersTone([392, 494, 587, 784], 0.14);
+        if (eventName === "lose") playCheckersTone([392, 330, 220], 0.16);
+    }
+
+    checkersSoundButton.addEventListener("click", () => {
+        checkersSoundEnabled = !checkersSoundEnabled;
+        checkersSoundButton.setAttribute("aria-pressed", String(checkersSoundEnabled));
+        checkersSoundButton.setAttribute(
+            "aria-label",
+            checkersSoundEnabled ? "Desativar sons" : "Ativar sons"
+        );
+        checkersSoundButton.title = checkersSoundEnabled ? "Desativar sons" : "Ativar sons";
+        checkersSoundButton.querySelector("span").textContent =
+            checkersSoundEnabled ? "🔊" : "🔇";
+        if (checkersSoundEnabled) playCheckersTone([440], 0.07);
+    });
+
+    function enterCheckersFullscreen() {
+        if (document.fullscreenElement || document.webkitFullscreenElement) return;
+        const requestFullscreen =
+            document.documentElement.requestFullscreen ||
+            document.documentElement.webkitRequestFullscreen;
+        if (requestFullscreen) {
+            requestFullscreen.call(document.documentElement).catch?.(() => {});
+        }
+    }
+
+    function exitCheckersFullscreen() {
+        const exitFullscreen =
+            document.exitFullscreen ||
+            document.webkitExitFullscreen;
+        if (document.fullscreenElement || document.webkitFullscreenElement) {
+            exitFullscreen?.call(document);
+        }
+    }
+
+    function exitCheckersToChat() {
+        checkersEndOverlay.classList.add("hidden");
+        socket.emit("set-exclusive-mode", { mode: "chat" }, response => {
+            if (!response?.success) {
+                exclusiveModeStatus.textContent =
+                    response?.message || "Não foi possível sair do jogo.";
+            }
+        });
+        exitCheckersFullscreen();
+    }
+
+    checkersExitButton.addEventListener("click", exitCheckersToChat);
+    checkersBackToChat.addEventListener("click", exitCheckersToChat);
+    checkersLeaveConversation.addEventListener("click", () => leaveButton.click());
+
     function renderCheckersGame(game) {
         checkersBoard.innerHTML = "";
         checkersBoard.classList.toggle(
@@ -937,11 +1050,48 @@ document.addEventListener("DOMContentLoaded", () => {
             game.playerColor === "black"
         );
 
+        const signature = JSON.stringify({
+            turn: game.turn,
+            status: game.status,
+            winner: game.winner,
+            lastMove: game.lastMove
+        });
+        if (previousCheckersSignature && previousCheckersSignature !== signature) {
+            if (game.status === "finished") {
+                playCheckersSound(game.winner === game.playerColor ? "win" : "lose");
+            } else if (game.lastMove?.captured) {
+                playCheckersSound("capture");
+            } else if (game.lastMove) {
+                playCheckersSound("move");
+            } else if (game.turn === game.playerColor) {
+                playCheckersSound("turn");
+            }
+        }
+        previousCheckersSignature = signature;
+
+        const flatBoard = game.board.flat();
+        const whitePieces = flatBoard.filter(piece => piece?.color === "white").length;
+        const blackPieces = flatBoard.filter(piece => piece?.color === "black").length;
+        whitePieceCount.textContent = String(whitePieces);
+        blackPieceCount.textContent = String(blackPieces);
+        whitePlayerCard.classList.toggle("is-active", game.status === "playing" && game.turn === "white");
+        blackPlayerCard.classList.toggle("is-active", game.status === "playing" && game.turn === "black");
+        checkersScoreboard.classList.toggle("is-white-turn", game.status === "playing" && game.turn === "white");
+        checkersScoreboard.classList.toggle("is-black-turn", game.status === "playing" && game.turn === "black");
+
         if (game.status === "finished") {
             checkersStatus.textContent = game.winner === game.playerColor
                 ? "Você venceu! Para jogar outra partida, voltem ao chat e escolham Jogar damas."
                 : "A outra pessoa venceu. Para jogar outra partida, voltem ao chat e escolham Jogar damas.";
+            const playerWon = game.winner === game.playerColor;
+            checkersEndIcon.textContent = playerWon ? "♛" : "♟";
+            checkersEndTitle.textContent = playerWon ? "Você venceu!" : "Fim de partida";
+            checkersEndMessage.textContent = playerWon
+                ? "Excelente partida. Você pode voltar ao chat ou sair da conversa."
+                : "A outra pessoa venceu esta partida. Você pode voltar ao chat ou sair da conversa.";
+            checkersEndOverlay.classList.remove("hidden");
         } else {
+            checkersEndOverlay.classList.add("hidden");
             const turnColor = game.turn === "white" ? "brancas" : "pretas";
             checkersStatus.textContent = game.turn === game.playerColor
                 ? `Sua vez de jogar com as ${turnColor}`
@@ -974,6 +1124,13 @@ document.addEventListener("DOMContentLoaded", () => {
                     square.classList.add("is-selected");
                 }
                 if (
+                    game.lastMove &&
+                    ((game.lastMove.to?.row === row && game.lastMove.to?.col === col) ||
+                        (game.lastMove.from?.row === row && game.lastMove.from?.col === col))
+                ) {
+                    square.classList.add("is-last-move");
+                }
+                if (
                     selectedCheckersSquare &&
                     game.legalMoves.some(move =>
                         move.from.row === selectedCheckersSquare.row &&
@@ -998,6 +1155,11 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
+    function setGamePickerStatus(message) {
+        gamePickerStatus.textContent = message;
+        gamePickerStatus.classList.toggle("hidden", !message);
+    }
+
     function updateExclusiveState(state) {
         if (!isExclusive || !state) return;
 
@@ -1005,43 +1167,97 @@ document.addEventListener("DOMContentLoaded", () => {
         selectedCheckersSquare = null;
         checkersMovePending = false;
         const otherPlayer = state.players.find(player => player.socketId !== socketId);
-        const gameVisible = state.playerMode === "game" || state.ready;
+        const showGamePicker = !state.ready && (
+            gameMenuOpen ||
+            state.playerMode === "game" ||
+            otherPlayer?.mode === "game"
+        );
         exclusiveModeControls.querySelectorAll("[data-exclusive-mode]").forEach(button => {
             const selected = button.dataset.exclusiveMode === state.playerMode;
             button.setAttribute("aria-pressed", String(selected));
         });
-        checkersPanel.classList.toggle("hidden", !gameVisible);
-        chatContent.classList.toggle("hidden", gameVisible);
-        chatPage.classList.toggle("is-game-active", gameVisible);
+        openGamesButton.setAttribute("aria-pressed", String(state.playerMode === "game"));
+        checkersPanel.classList.toggle("hidden", !state.ready);
+        gamePickerPanel.classList.toggle("hidden", !showGamePicker);
+        chatContent.classList.toggle("hidden", state.ready || showGamePicker);
+        chatPage.classList.toggle(
+            "is-game-active",
+            state.ready || state.playerMode === "game"
+        );
+        if (state.ready) {
+            gameMenuOpen = false;
+            openGamesButton.setAttribute("aria-expanded", "false");
+        }
+        if (!state.ready) {
+            checkersEndOverlay.classList.add("hidden");
+            exitCheckersFullscreen();
+        }
 
         if (!state.ready) {
             if (!otherPlayer) {
                 exclusiveModeStatus.textContent = "Aguardando a outra pessoa entrar.";
                 checkersStatus.textContent = "A partida ficará disponível quando a outra pessoa entrar.";
+                setGamePickerStatus(state.playerMode === "game"
+                    ? "Aguardando a outra pessoa entrar na partida."
+                    : "");
             } else if (state.playerMode === "game") {
-                exclusiveModeStatus.textContent = "Aguardando a outra pessoa escolher Jogar damas.";
-                checkersStatus.textContent = "Aguardando a outra pessoa escolher Jogar damas.";
+                exclusiveModeStatus.textContent = "Aguardando a outra pessoa escolher um jogo.";
+                setGamePickerStatus("Aguardando a outra pessoa entrar na partida.");
             } else if (otherPlayer.mode === "game") {
-                exclusiveModeStatus.textContent = "A outra pessoa quer jogar. Escolha Jogar damas para iniciar.";
-                checkersStatus.textContent = "";
+                exclusiveModeStatus.textContent = "A outra pessoa quer jogar.";
+                setGamePickerStatus("A outra pessoa está esperando. Selecione Damas para entrar.");
             } else {
-                exclusiveModeStatus.textContent = "Escolha conversar ou jogar damas.";
-                checkersStatus.textContent = "";
+                exclusiveModeStatus.textContent = "Escolha conversar ou jogar.";
+                setGamePickerStatus("");
             }
             checkersBoard.innerHTML = "";
+            previousCheckersSignature = null;
             return;
         }
 
-        exclusiveModeStatus.textContent = "Partida em andamento. Escolha Conversar para voltar ao chat.";
+        setGamePickerStatus("");
+        exclusiveModeStatus.textContent = "Partida em andamento.";
         if (state.game) {
             renderCheckersGame(state.game);
         }
     }
 
+    openGamesButton.addEventListener("click", () => {
+        if (exclusiveState?.ready) return;
+        gameMenuOpen = true;
+        gamePickerPanel.classList.remove("hidden");
+        chatContent.classList.add("hidden");
+        openGamesButton.setAttribute("aria-expanded", "true");
+        setGamePickerStatus(
+            exclusiveState?.players.some(player =>
+                player.socketId !== socketId && player.mode === "game"
+            )
+                ? "A outra pessoa está esperando. Selecione Damas para entrar."
+                : ""
+        );
+    });
+
+    chooseCheckersButton.addEventListener("click", () => {
+        gameMenuOpen = true;
+        enterCheckersFullscreen();
+        setGamePickerStatus("Aguardando a outra pessoa entrar na partida.");
+        socket.emit("set-exclusive-mode", { mode: "game" }, response => {
+            if (!response?.success) {
+                setGamePickerStatus(
+                    response?.message || "Não foi possível iniciar Damas."
+                );
+                return;
+            }
+            openGamesButton.setAttribute("aria-expanded", "false");
+        });
+    });
+
     exclusiveModeControls.addEventListener("click", event => {
         const button = event.target.closest("[data-exclusive-mode]");
         if (!button) return;
 
+        gameMenuOpen = false;
+        openGamesButton.setAttribute("aria-expanded", "false");
         socket.emit("set-exclusive-mode", {
             mode: button.dataset.exclusiveMode
         }, response => {
@@ -1110,6 +1326,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         selectedCheckersSquare = position;
+        playCheckersSound("select");
         renderCheckersGame(game);
         if (
             selectedCheckersSquare &&

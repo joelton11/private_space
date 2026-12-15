@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480">
+  <defs>
+    <radialGradient id="backdrop" cx="50%" cy="42%" r="65%">
+      <stop offset="0" stop-color="#343027"/>
+      <stop offset="1" stop-color="#111318"/>
+    </radialGradient>
+    <linearGradient id="frame" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#b58b5d"/>
+      <stop offset=".5" stop-color="#705137"/>
+      <stop offset="1" stop-color="#3b2a1c"/>
+    </linearGradient>
+    <pattern id="squares" width="80" height="80" patternUnits="userSpaceOnUse">
+      <rect width="80" height="80" fill="#e6d3b3"/>
+      <rect x="40" width="40" height="40" fill="#60472f"/>
+      <rect y="40" width="40" height="40" fill="#60472f"/>
+    </pattern>
+    <radialGradient id="darkPiece" cx="35%" cy="25%" r="80%">
+      <stop offset="0" stop-color="#737b87"/>
+      <stop offset="1" stop-color="#171a20"/>
+    </radialGradient>
+    <radialGradient id="lightPiece" cx="35%" cy="25%" r="80%">
+      <stop offset="0" stop-color="#fff8eb"/>
+      <stop offset="1" stop-color="#c5b295"/>
+    </radialGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="14" stdDeviation="12" flood-color="#000" flood-opacity=".5"/>
+    </filter>
+    <g id="dark">
+      <circle r="15" fill="#111318" opacity=".55" transform="translate(0 4)"/>
+      <circle r="15" fill="url(#darkPiece)" stroke="#aeb4bd" stroke-opacity=".6" stroke-width="2"/>
+      <circle r="10.5" fill="none" stroke="#fff" stroke-opacity=".12"/>
+    </g>
+    <g id="light">
+      <circle r="15" fill="#111318" opacity=".45" transform="translate(0 4)"/>
+      <circle r="15" fill="url(#lightPiece)" stroke="#fff8eb" stroke-opacity=".8" stroke-width="2"/>
+      <circle r="10.5" fill="none" stroke="#8c785a" stroke-opacity=".28"/>
+    </g>
+  </defs>
+  <rect width="640" height="480" fill="url(#backdrop)"/>
+  <circle cx="320" cy="210" r="205" fill="#d5aa78" opacity=".045"/>
+  <g filter="url(#shadow)">
+    <rect x="144" y="24" width="352" height="352" rx="20" fill="url(#frame)"/>
+    <rect x="160" y="40" width="320" height="320" rx="3" fill="url(#squares)"/>
+    <g>
+      <use href="#dark" x="220" y="60"/><use href="#dark" x="300" y="60"/>
+      <use href="#dark" x="380" y="60"/><use href="#dark" x="460" y="60"/>
+      <use href="#dark" x="180" y="100"/><use href="#dark" x="260" y="100"/>
+      <use href="#dark" x="340" y="100"/><use href="#dark" x="420" y="100"/>
+      <use href="#dark" x="220" y="140"/><use href="#dark" x="300" y="140"/>
+      <use href="#dark" x="380" y="140"/><use href="#dark" x="460" y="140"/>
+    </g>
+    <g>
+      <use href="#light" x="180" y="260"/><use href="#light" x="260" y="260"/>
+      <use href="#light" x="340" y="260"/><use href="#light" x="420" y="260"/>
+      <use href="#light" x="220" y="300"/><use href="#light" x="300" y="300"/>
+      <use href="#light" x="380" y="300"/><use href="#light" x="460" y="300"/>
+      <use href="#light" x="180" y="340"/><use href="#light" x="260" y="340"/>
+      <use href="#light" x="340" y="340"/><use href="#light" x="420" y="340"/>
+    </g>
+  </g>
+  <path d="M92 420h456" stroke="#d5aa78" stroke-opacity=".2"/>
+  <circle cx="320" cy="420" r="3" fill="#edc18e"/>
+</svg>
