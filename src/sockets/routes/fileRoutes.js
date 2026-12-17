@@ -83,7 +83,7 @@ function authorizeVault(req, res, next) {
 router.post("/secret/:roomCode/:vaultId", (req, res, next) => {
     req.roomCode = req.params.roomCode;
     next();
-}, authorizeRoom, authorizeVault, upload.array("images", 5), (req, res) => {
+}, authorizeRoom, authorizeVault, upload.array("images"), (req, res) => {
     const files = (req.files || []).map(file => ({
         filename: file.filename,
         url: `/api/files/secret/${req.params.roomCode}/${req.params.vaultId}/${file.filename}`,
@@ -139,7 +139,7 @@ router.post("/:roomCode", (req, res, next) => {
     req.roomCode = roomCode;
     next();
 
-}, authorizeRoom, upload.array("images", 5), (req, res) => {
+}, authorizeRoom, upload.array("images"), (req, res) => {
 
     const files = (req.files || []).map(file => ({
         filename: file.filename,
@@ -230,19 +230,10 @@ router.get("/:roomCode/:filename/download", authorizeRoom, (req, res) => {
 
 router.use((error, req, res, next) => {
     if (error instanceof multer.MulterError) {
-        if (error.code === "LIMIT_FILE_SIZE") {
-            return res.status(413).json({
-                success: false,
-                message: "Cada imagem pode ter no máximo 10 MB."
-            });
-        }
-
-        if (error.code === "LIMIT_FILE_COUNT") {
-            return res.status(400).json({
-                success: false,
-                message: "Máximo de 5 imagens por envio."
-            });
-        }
+        return res.status(400).json({
+            success: false,
+            message: "Não foi possível enviar os arquivos."
+        });
     }
 
     if (error) {

@@ -19,3 +19,4 @@ test("rejects plaintext media uploads", async () => {
     await assert.rejects(filterFile("image/jpeg"), /arquivos criptografados/);
     await assert.rejects(filterFile("audio/webm;codecs=opus"), /arquivos criptografados/);
 });
+

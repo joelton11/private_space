@@ -492,9 +492,6 @@ function configureChatSocket(io) {
                 if (submittedFiles.length === 0) {
                     throw new Error("Nenhum arquivo foi enviado.");
                 }
-                if (submittedFiles.length > 5) {
-                    throw new Error("Máximo de 5 arquivos por envio.");
-                }
 
                 const files = submittedFiles.map(file => {
                     if (

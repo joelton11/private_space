@@ -1,6 +1,7 @@
 
 const express = require("express");
 const http = require("http");
+const https = require("https");
 const path = require("path");
 const dotenv = require("dotenv");
 const { Server } = require("socket.io");
@@ -13,8 +14,43 @@ const cleanupService = require("./src/sockets/services/cleanupService");
 dotenv.config();
 
 const app = express();
-const server = http.createServer(app);
 app.disable("x-powered-by");
+
+// =====================================
+// CONFIGURAÇÕES
+// =====================================
+
+const PORT = process.env.PORT || 3000;
+const HTTPS_REQUIRED = process.env.HTTPS_REQUIRED === "true";
+const HTTPS_KEY_PATH = process.env.HTTPS_KEY_PATH;
+const HTTPS_CERT_PATH = process.env.HTTPS_CERT_PATH;
+const HTTPS_CA_PATH = process.env.HTTPS_CA_PATH;
+
+if (HTTPS_REQUIRED && (!HTTPS_KEY_PATH || !HTTPS_CERT_PATH)) {
+    throw new Error(
+        "HTTPS_REQUIRED=true exige HTTPS_KEY_PATH e HTTPS_CERT_PATH."
+    );
+}
+
+let tlsOptions = null;
+if (HTTPS_KEY_PATH || HTTPS_CERT_PATH) {
+    if (!HTTPS_KEY_PATH || !HTTPS_CERT_PATH) {
+        throw new Error(
+            "HTTPS_KEY_PATH e HTTPS_CERT_PATH devem ser configurados juntos."
+        );
+    }
+    tlsOptions = {
+        key: fs.readFileSync(HTTPS_KEY_PATH),
+        cert: fs.readFileSync(HTTPS_CERT_PATH)
+    };
+    if (HTTPS_CA_PATH) {
+        tlsOptions.ca = fs.readFileSync(HTTPS_CA_PATH);
+    }
+}
+
+const server = tlsOptions
+    ? https.createServer(tlsOptions, app)
+    : http.createServer(app);
 
 const io = new Server(server, {
     maxHttpBufferSize: 5 * 1024 * 1024,
@@ -27,11 +63,25 @@ const io = new Server(server, {
     }
 });
 
-// =====================================
-// CONFIGURAÇÕES
-// =====================================
+if (process.env.TRUST_PROXY === "true") {
+    app.set("trust proxy", 1);
+}
 
-const PORT = process.env.PORT || 3000;
+app.use((req, res, next) => {
+    const isSecure = req.secure || req.protocol === "https";
+
+    if (isSecure) {
+        res.setHeader(
+            "Strict-Transport-Security",
+            "max-age=31536000; includeSubDomains"
+        );
+    } else if (HTTPS_REQUIRED) {
+        const host = req.get("host");
+        return res.redirect(308, `https://${host}${req.originalUrl}`);
+    }
+
+    next();
+});
 
 const UPLOAD_DIR = path.join(__dirname, "uploads");
 
@@ -139,7 +189,9 @@ server.listen(PORT, "0.0.0.0", () => {
     console.log("--------------------------------");
     console.log("       ANTHROPIC CHAT");
     console.log("--------------------------------");
-    console.log(`Servidor: http://localhost:${PORT}`);
+    console.log(
+        `Servidor: ${tlsOptions ? "https" : "http"}://localhost:${PORT}`
+    );
     console.log("Status: ONLINE");
     console.log("Banco de dados: NÃO UTILIZADO");
     console.log("Participantes por sala: 2");

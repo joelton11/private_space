@@ -9,8 +9,6 @@ const crypto = require("crypto");
 
 const UPLOAD_DIR = path.join(__dirname, "../../../uploads");
 
-const MAX_FILE_SIZE = 10 * 1024 * 1024 + 16;
-
 const ALLOWED_TYPES = {
     "application/octet-stream": ".bin"
 };
@@ -78,11 +76,6 @@ function fileFilter(req, file, callback) {
 const upload = multer({
 
     storage,
-
-    limits: {
-        fileSize: MAX_FILE_SIZE,
-        files: 5
-    },
 
     fileFilter
 

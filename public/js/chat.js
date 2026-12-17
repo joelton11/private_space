@@ -429,10 +429,6 @@ document.addEventListener("DOMContentLoaded", () => {
             if (!allowedTypes.has(mimeType)) {
                 throw new Error("Formato de arquivo não permitido.");
             }
-            if (file.size > 10 * 1024 * 1024) {
-                throw new Error("Cada arquivo pode ter no máximo 10 MB.");
-            }
-
             const encrypted = await E2EE.encryptBytes(
                 roomKey,
                 await file.arrayBuffer()
@@ -1769,7 +1765,12 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!input.files.length) return;
 
         const file = input.files[0];
-        previewImage.src = URL.createObjectURL(file);
+        previewImage.hidden = !file.type.startsWith("image/");
+        if (!previewImage.hidden) {
+            previewImage.src = URL.createObjectURL(file);
+        } else {
+            previewImage.removeAttribute("src");
+        }
         imagePreview.classList.remove("hidden");
 
         if (!token || !roomCode) {
@@ -1800,7 +1801,11 @@ document.addEventListener("DOMContentLoaded", () => {
         } finally {
             input.value = "";
             imagePreview.classList.add("hidden");
-            URL.revokeObjectURL(previewImage.src);
+            if (previewImage.src.startsWith("blob:")) {
+                URL.revokeObjectURL(previewImage.src);
+            }
+            previewImage.hidden = false;
+            previewImage.removeAttribute("src");
         }
     }
 
