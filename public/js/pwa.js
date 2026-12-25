@@ -4,12 +4,28 @@ document.addEventListener("DOMContentLoaded", () => {
     const networkStatus = document.getElementById("networkStatus");
     const installButton = document.getElementById("installAppButton");
     const installMessage = document.getElementById("installAppMessage");
+    const chatPage = document.querySelector(".chat-page");
+    const visualViewport = window.visualViewport;
     const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
         (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     const isInstalled = window.matchMedia("(display-mode: standalone)").matches ||
         navigator.standalone === true;
     let deferredInstallPrompt = null;
     let onlineMessageTimeout;
+
+    if (chatPage) {
+        function updateChatViewportHeight() {
+            const height = visualViewport?.height || window.innerHeight;
+            document.documentElement.style.setProperty(
+                "--chat-viewport-height",
+                `${Math.round(height)}px`
+            );
+        }
+
+        updateChatViewportHeight();
+        window.addEventListener("resize", updateChatViewportHeight);
+        visualViewport?.addEventListener("resize", updateChatViewportHeight);
+    }
 
     if ("serviceWorker" in navigator) {
         navigator.serviceWorker.register("/service-worker.js")

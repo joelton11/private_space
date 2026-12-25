@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "anthropic-private-chat-v2";
+const CACHE_NAME = "anthropic-private-chat-v3";
 const SHELL_ASSETS = [
     "/offline.html",
     "/manifest.webmanifest",
