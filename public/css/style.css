@@ -554,6 +554,17 @@ form input::placeholder {
     outline: none;
 }
 
+.exclusive-mode-controls .exclusive-push-button {
+    border-color: #f1c27d66;
+    background: #a9783033;
+    color: #ffe1a8;
+}
+
+.exclusive-mode-controls .exclusive-push-button:disabled {
+    cursor: default;
+    opacity: 0.75;
+}
+
 .game-picker-panel {
     flex: 1;
     min-height: 0;

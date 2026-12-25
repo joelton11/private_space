@@ -24,6 +24,8 @@ O PWA exige HTTPS em produção (localhost é permitido para desenvolvimento). S
 
 Para habilitar o chat exclusivo, configure `EXCLUSIVE_CHAT_PASSWORD` no arquivo `.env` com uma senha forte (6 a 128 caracteres). Não use nem publique essa senha em `.env.example` ou no repositório. O chat exclusivo mantém a mesma sala entre desconexões, mas seu conteúdo é apagado quando o servidor reinicia.
 
+Para notificações no celular, configure um par VAPID em `VAPID_PUBLIC_KEY` e `VAPID_PRIVATE_KEY`. Você pode gerar o par com `node -e "console.log(require('web-push').generateVAPIDKeys())"`. Depois, abra o chat exclusivo no PWA do aparelho que deve receber o aviso e toque em **Ativar notificações**. Ao entrar na mesma sala em outro aparelho, use **Me chamar** para enviar o alerta.
+
 ## Desenvolvimento
 
 ```powershell
@@ -40,6 +42,8 @@ npm test
 
 - `PORT`: porta HTTP do servidor. O padrão é `3000`.
 - `EXCLUSIVE_CHAT_PASSWORD`: senha fixa (6 a 128 caracteres) para acessar o chat exclusivo. Configure um valor forte no `.env` local ou nos segredos do serviço de hospedagem; nunca coloque a senha no repositório.
+- `VAPID_PUBLIC_KEY` e `VAPID_PRIVATE_KEY`: par de chaves para notificações Web Push no chat exclusivo.
+- `VAPID_SUBJECT`: contato usado pelo protocolo VAPID; use `mailto:...` ou uma URL.
 
 ## Funcionamento
 

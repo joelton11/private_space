@@ -6,12 +6,14 @@ const path = require("path");
 const dotenv = require("dotenv");
 const { Server } = require("socket.io");
 const fs = require("fs");
+
+dotenv.config();
+
 const roomRoutes = require("./src/sockets/routes/roomRoutes");
 const fileRoutes = require("./src/sockets/routes/fileRoutes");
 const configureChatSocket = require("./src/sockets/chatSocket");
 const cleanupService = require("./src/sockets/services/cleanupService");
-
-dotenv.config();
+const pushRoutes = require("./src/sockets/routes/pushRoutes");
 
 const app = express();
 app.disable("x-powered-by");
@@ -102,6 +104,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.static(PUBLIC_DIR));
 app.use("/api/rooms", roomRoutes);
 app.use("/api/files", fileRoutes);
+app.use("/api/push", pushRoutes);
 
 // =====================================
 // ARMAZENAMENTO TEMPORÁRIO

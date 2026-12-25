@@ -13,6 +13,35 @@ const SHELL_ASSETS = [
 ];
 const CACHED_ASSETS = new Set(SHELL_ASSETS);
 
+self.addEventListener("push", (event) => {
+    let data = {};
+    try {
+        data = event.data ? event.data.json() : {};
+    } catch (_) {}
+
+    event.waitUntil(self.registration.showNotification(data.title || "Chat exclusivo", {
+        body: data.body || "Alguém chamou você.",
+        icon: "/assets/app-icon-192.png",
+        badge: "/assets/app-icon-192.png",
+        data: { url: data.url || "/chat" }
+    }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+    event.notification.close();
+    const url = event.notification.data?.url || "/chat";
+    event.waitUntil(
+        self.clients.matchAll({ type: "window", includeUncontrolled: true })
+            .then((clients) => {
+                const existing = clients.find((client) => "focus" in client);
+                if (existing) {
+                    return existing.navigate(url).then((client) => client.focus());
+                }
+                return self.clients.openWindow(url);
+            })
+    );
+});
+
 self.addEventListener("install", (event) => {
     event.waitUntil(Promise.all([
         caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS)),

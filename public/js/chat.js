@@ -55,6 +55,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const participantsCount = document.getElementById("participantsCount");
     const exclusiveModeControls = document.getElementById("exclusiveModeControls");
     const exclusiveModeStatus = document.getElementById("exclusiveModeStatus");
+    const enablePushButton = document.getElementById("enablePushButton");
+    const notifyOwnerButton = document.getElementById("notifyOwnerButton");
     const openGamesButton = document.getElementById("openGamesButton");
     const gamePickerPanel = document.getElementById("gamePickerPanel");
     const gamePickerStatus = document.getElementById("gamePickerStatus");
@@ -123,6 +125,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let vaultCount = 0;
     let canCreateVault = false;
     let isExclusive = false;
+    let isExclusiveOwner = false;
     let exclusiveState = null;
     let gameMenuOpen = false;
     let selectedCheckersSquare = null;
@@ -241,6 +244,98 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         });
     }
+
+    function urlBase64ToUint8Array(base64String) {
+        const padding = "=".repeat((4 - base64String.length % 4) % 4);
+        const base64 = (base64String + padding)
+            .replace(/-/g, "+")
+            .replace(/_/g, "/");
+        const rawData = window.atob(base64);
+        return Uint8Array.from([...rawData].map(character => character.charCodeAt(0)));
+    }
+
+    async function enablePushNotifications() {
+        if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+            showChatError("Este navegador não suporta notificações.");
+            return;
+        }
+
+        const permission = await Notification.requestPermission();
+        if (permission !== "granted") {
+            showChatError("Permissão de notificação não concedida.");
+            return;
+        }
+
+        const publicKeyResponse = await fetch("/api/push/public-key");
+        const publicKeyData = await publicKeyResponse.json();
+        if (!publicKeyResponse.ok) {
+            throw new Error(publicKeyData.message || "Não foi possível configurar notificações.");
+        }
+
+        const registration = await navigator.serviceWorker.ready;
+        let subscription = await registration.pushManager.getSubscription();
+        if (!subscription) {
+            subscription = await registration.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: urlBase64ToUint8Array(publicKeyData.publicKey)
+            });
+        }
+
+        const password = sessionStorage.getItem(sessionPasswordKey);
+        const response = await fetch("/api/push/subscribe", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ password, subscription: subscription.toJSON() })
+        });
+        const data = await response.json();
+        if (!response.ok) {
+            throw new Error(data.message || "Não foi possível ativar notificações.");
+        }
+
+        enablePushButton.textContent = "Notificações ativadas";
+        enablePushButton.disabled = true;
+        clearChatError();
+    }
+
+    async function notifyOwner() {
+        const password = sessionStorage.getItem(sessionPasswordKey);
+        notifyOwnerButton.disabled = true;
+        notifyOwnerButton.textContent = "Chamando...";
+
+        try {
+            const response = await fetch("/api/push/notify", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    password,
+                    roomCode,
+                    senderName: "Uma pessoa"
+                })
+            });
+            const data = await response.json();
+            if (!response.ok) {
+                throw new Error(data.message || "Não foi possível chamar.");
+            }
+            notifyOwnerButton.textContent = data.notified > 0
+                ? "Aviso enviado"
+                : "Nenhum aparelho ativado";
+        } catch (error) {
+            showChatError(error.message);
+            notifyOwnerButton.textContent = "Tentar novamente";
+        } finally {
+            window.setTimeout(() => {
+                notifyOwnerButton.disabled = false;
+                notifyOwnerButton.textContent = "Me chamar";
+            }, 4000);
+        }
+    }
+
+    enablePushButton.addEventListener("click", () => {
+        enablePushNotifications().catch(error => {
+            showChatError(error.message || "Não foi possível ativar notificações.");
+        });
+    });
+    notifyOwnerButton.addEventListener("click", notifyOwner);
 
     socket.on("connect", () => {
         if (socketId || sessionStorage.getItem(sessionPasswordKey)) {
@@ -1506,7 +1601,10 @@ document.addEventListener("DOMContentLoaded", () => {
         token = data.token;
         socketId = data.socketId;
         isExclusive = data.isExclusive === true;
+        isExclusiveOwner = isExclusive && data.isOwner === true;
         exclusiveModeControls.classList.toggle("hidden", !isExclusive);
+        enablePushButton.hidden = !isExclusiveOwner;
+        notifyOwnerButton.hidden = !isExclusive || isExclusiveOwner;
         sessionStorage.setItem(sessionTokenKey, data.token);
         encryptionStatus.textContent = "Chave E2EE carregada";
         copyInviteButton.classList.remove("hidden");
