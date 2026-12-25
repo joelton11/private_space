@@ -2140,6 +2140,45 @@ form input::placeholder {
     color: var(--muted);
 }
 
+.install-app-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    margin-top: 22px;
+    padding: 0 20px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text);
+    font-weight: 600;
+}
+
+.install-app-button:hover {
+    border-color: var(--accent);
+}
+
+.install-app-message {
+    max-width: 440px;
+    margin: 12px auto 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.network-status {
+    padding: 11px 18px;
+    background: #3a2c1b;
+    color: #f2d2a7;
+    font-size: 13px;
+    line-height: 1.5;
+    text-align: center;
+}
+
+.network-status[hidden] {
+    display: none;
+}
+
 /* =====================================
    SCROLLBAR
 ===================================== */
@@ -2196,7 +2235,7 @@ form input::placeholder {
 
     .header,
     .chat-header {
-        padding: 16px 18px;
+        padding: max(16px, env(safe-area-inset-top)) 18px 16px;
         min-height: 70px;
     }
 
@@ -2378,6 +2417,7 @@ form input::placeholder {
 
     .home-container .footer {
         padding: 16px 12px;
+        padding-bottom: max(16px, env(safe-area-inset-bottom));
     }
 
 }

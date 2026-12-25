@@ -4,12 +4,18 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 
-    <meta name="theme-color" content="#0b0b0d">
+    <meta name="theme-color" content="#090a0d">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Private Space">
 
     <title>Anthropic — Private Chat</title>
 
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" href="/assets/app-icon.svg" type="image/svg+xml">
+    <link rel="icon" href="/assets/app-icon-192.png" type="image/png" sizes="192x192">
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
     <link rel="stylesheet" href="css/style.css">
 
 </head>
@@ -31,6 +37,8 @@
             </div>
 
         </header>
+
+        <div id="networkStatus" class="network-status" role="status" hidden></div>
 
         <section class="hero">
 
@@ -159,6 +167,11 @@
 
             </div>
 
+            <button type="button" id="installAppButton" class="install-app-button">
+                Instalar aplicativo
+            </button>
+            <p id="installAppMessage" class="install-app-message" role="status" hidden></p>
+
         </section>
 
         <footer class="footer">
@@ -170,6 +183,7 @@
 
     <script src="js/e2ee.js"></script>
     <script src="js/index.js"></script>
+    <script src="/js/pwa.js"></script>
 
 </body>
 

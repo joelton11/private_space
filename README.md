@@ -16,6 +16,12 @@ npm start
 
 A aplicação ficará disponível em `http://localhost:3000`.
 
+## Aplicativo instalável (PWA)
+
+Em navegadores compatíveis, use **Instalar aplicativo** na página inicial ou a opção de instalação do navegador. No iPhone/iPad, abra o site no Safari, toque em **Compartilhar** e selecione **Adicionar à Tela de Início**. O app inclui ícones PNG de 192×192 e 512×512 para Android e um ícone de 180×180 para iOS.
+
+O PWA exige HTTPS em produção (localhost é permitido para desenvolvimento). Sem conexão, o aplicativo mostra uma página de aviso; conversas, mensagens e arquivos não ficam disponíveis offline. O cache contém somente a página offline e recursos estáticos da interface — nunca APIs, Socket.IO, mensagens, arquivos ou chaves de criptografia.
+
 Para habilitar o chat exclusivo, configure `EXCLUSIVE_CHAT_PASSWORD` no arquivo `.env` com uma senha forte (6 a 128 caracteres). Não use nem publique essa senha em `.env.example` ou no repositório. O chat exclusivo mantém a mesma sala entre desconexões, mas seu conteúdo é apagado quando o servidor reinicia.
 
 ## Desenvolvimento

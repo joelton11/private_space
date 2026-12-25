@@ -1,0 +1,32 @@
+{
+    "id": "/",
+    "name": "Anthropic Private Chat",
+    "short_name": "Private Space",
+    "description": "Um espaço privado para conversar a dois.",
+    "lang": "pt-BR",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "background_color": "#090a0d",
+    "theme_color": "#090a0d",
+    "icons": [
+        {
+            "src": "/assets/app-icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/assets/app-icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/assets/app-icon.svg",
+            "sizes": "any",
+            "type": "image/svg+xml",
+            "purpose": "any"
+        }
+    ]
+}
