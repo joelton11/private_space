@@ -115,6 +115,11 @@ document.addEventListener("DOMContentLoaded", () => {
     const lockVaultButton = document.getElementById("lockVaultButton");
     const vaultFiles = document.getElementById("vaultFiles");
     const vaultFileInput = document.getElementById("vaultFileInput");
+    const vaultFileCountLabel = document.getElementById("vaultFileCount");
+    const vaultUploadStatus = document.getElementById("vaultUploadStatus");
+    const vaultUploadError = document.getElementById("vaultUploadError");
+    const vaultUploadButton = document.getElementById("vaultUploadButton");
+    const vaultUploadLabel = document.getElementById("vaultUploadLabel");
 
     let token = null;
     let socketId = null;
@@ -138,6 +143,12 @@ document.addEventListener("DOMContentLoaded", () => {
     let voiceTimer = null;
     let voiceBlob = null;
     let voicePreviewUrl = null;
+    let voicePointerId = null;
+    let voicePointerStartY = 0;
+    let voicePointerStartedLocked = false;
+    let voiceRecordingLocked = false;
+    let voiceStartPending = false;
+    let stopVoiceWhenStarted = false;
     let typingStopTimer = null;
     let isTyping = false;
     let checkersSoundEnabled = true;
@@ -146,6 +157,20 @@ document.addEventListener("DOMContentLoaded", () => {
     let messageRenderQueue = Promise.resolve();
     const messageMediaUrls = new Set();
     const vaultMediaUrls = new Set();
+    const vaultFileNames = new Set();
+    const pendingVaultMediaLoads = new Map();
+    const vaultMediaObserver = typeof IntersectionObserver === "function"
+        ? new IntersectionObserver(entries => {
+            for (const entry of entries) {
+                if (!entry.isIntersecting) continue;
+                const loadMedia = pendingVaultMediaLoads.get(entry.target);
+                if (!loadMedia) continue;
+                pendingVaultMediaLoads.delete(entry.target);
+                vaultMediaObserver.unobserve(entry.target);
+                loadMedia();
+            }
+        }, { root: vaultFiles, rootMargin: "120px" })
+        : null;
     const pendingReadMessages = new Map();
     const sentReadReceipts = new Set();
     const messageReadTimestamps = new Map();
@@ -166,6 +191,15 @@ document.addEventListener("DOMContentLoaded", () => {
         : null;
     const sessionPasswordKey = `anthropic-room-password:${roomCode}`;
     const sessionTokenKey = `anthropic-room-token:${roomCode}`;
+    const maxVaultFileSizeBytes = 250 * 1024 * 1024;
+    const vaultAllowedFileTypes = new Set([
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "image/gif",
+        "video/mp4",
+        "video/webm"
+    ]);
 
     if (!encodedRoomKey) {
         encryptionStatus.textContent = "Convite sem chave E2EE";
@@ -186,15 +220,24 @@ document.addEventListener("DOMContentLoaded", () => {
         <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 12h15M13 6l6 6-6 6"></path>
         </svg>`;
+    const voiceLockIcon = `
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="5" y="10" width="14" height="11" rx="2"></rect>
+            <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"></path>
+        </svg>`;
 
     messageInput.addEventListener("input", () => {
         const hasText = messageInput.value.trim().length > 0;
         voiceButton.classList.toggle("send-mode", hasText);
         voiceButton.innerHTML = hasText ? sendIcon : micIcon;
-        voiceButton.title = hasText ? "Enviar mensagem" : "Gravar áudio de voz";
+        voiceButton.title = hasText
+            ? "Enviar mensagem"
+            : "Mantenha pressionado para gravar; deslize para cima para bloquear";
         voiceButton.setAttribute(
             "aria-label",
-            hasText ? "Enviar mensagem" : "Gravar áudio de voz"
+            hasText
+                ? "Enviar mensagem"
+                : "Mantenha pressionado para gravar áudio; deslize para cima para bloquear"
         );
 
         if (hasText) {
@@ -480,11 +523,28 @@ document.addEventListener("DOMContentLoaded", () => {
         renderVaultFiles(files || []);
     }
 
+    function updateVaultFileCount(count) {
+        vaultFileCountLabel.textContent =
+            `${count} ${count === 1 ? "item" : "itens"}`;
+    }
+
     function showVaultLocked() {
         vaultUnlocked = false;
         activeVaultId = null;
         vaultRenderGeneration += 1;
+        vaultMediaObserver?.disconnect();
+        pendingVaultMediaLoads.clear();
         revokeMediaUrls(vaultMediaUrls);
+        vaultFileNames.clear();
+        updateVaultFileCount(0);
+        vaultUploadStatus.textContent = "";
+        vaultUploadStatus.classList.add("hidden");
+        vaultUploadError.textContent = "";
+        vaultUploadError.classList.add("hidden");
+        vaultUploadButton.classList.remove("is-uploading");
+        vaultUploadLabel.textContent = "Adicionar fotos e vídeos";
+        vaultFileInput.disabled = false;
+        lockVaultButton.disabled = false;
         vaultLockedView.classList.remove("hidden");
         vaultUnlockedView.classList.add("hidden");
         vaultFiles.innerHTML = "";
@@ -600,6 +660,10 @@ document.addEventListener("DOMContentLoaded", () => {
             ...metadata,
             url: file.url
         };
+        const card = document.createElement("figure");
+        card.className = "vault-file-card is-loading";
+        card.setAttribute("role", "listitem");
+
         let element;
         if (media.kind === "audio") {
             element = document.createElement("audio");
@@ -608,42 +672,86 @@ document.addEventListener("DOMContentLoaded", () => {
         } else if (media.kind === "video") {
             element = document.createElement("video");
             element.controls = true;
+            element.preload = "metadata";
+            element.playsInline = true;
             element.className = "vault-media";
+            card.classList.add("is-video");
         } else if (media.kind === "image") {
             element = document.createElement("img");
-            element.alt = "Arquivo secreto";
+            element.alt = media.name || "Foto secreta";
+            element.loading = "lazy";
             element.className = "vault-media";
         } else {
             throw new Error("Tipo de arquivo do cofre inválido.");
         }
 
-        vaultFiles.appendChild(element);
-        await attachEncryptedMedia(
-            media,
-            element,
-            vaultMediaUrls,
-            () => vaultUnlocked && generation === vaultRenderGeneration
-        );
+        const caption = document.createElement("figcaption");
+        caption.className = "vault-file-caption";
+        caption.textContent = media.name || "Arquivo secreto";
+        card.append(element, caption);
+        vaultFiles.appendChild(card);
+
+        const loadMedia = () => {
+            attachEncryptedMedia(
+                media,
+                element,
+                vaultMediaUrls,
+                () => vaultUnlocked && generation === vaultRenderGeneration
+            ).then(() => {
+                card.classList.remove("is-loading");
+            }).catch(error => {
+                card.classList.remove("is-loading");
+                card.classList.add("has-error");
+                showChatError(error.message || "Não foi possível abrir arquivo do cofre.");
+            });
+        };
+        if (vaultMediaObserver) {
+            pendingVaultMediaLoads.set(card, loadMedia);
+            vaultMediaObserver.observe(card);
+        } else {
+            loadMedia();
+        }
     }
 
-    async function renderVaultFiles(files) {
-        const generation = ++vaultRenderGeneration;
-        revokeMediaUrls(vaultMediaUrls);
-        vaultFiles.innerHTML = "";
-
-        if (!files.length) {
-            const empty = document.createElement("p");
-            empty.className = "vault-empty";
-            empty.textContent = "Nenhum arquivo secreto ainda.";
-            vaultFiles.appendChild(empty);
-            return;
-        }
-
+    function appendVaultFiles(files, generation = vaultRenderGeneration) {
         for (const file of files) {
+            if (vaultFileNames.has(file.filename)) continue;
+            vaultFileNames.add(file.filename);
+            vaultFiles.querySelector(".vault-empty")?.remove();
             appendVaultFile(file, generation).catch(error => {
                 showChatError(error.message || "Não foi possível abrir arquivo do cofre.");
             });
         }
+        updateVaultFileCount(vaultFileNames.size);
+    }
+
+    async function renderVaultFiles(files) {
+        const generation = ++vaultRenderGeneration;
+        vaultMediaObserver?.disconnect();
+        pendingVaultMediaLoads.clear();
+        revokeMediaUrls(vaultMediaUrls);
+        vaultFileNames.clear();
+        vaultFiles.innerHTML = "";
+
+        if (!files.length) {
+            updateVaultFileCount(0);
+            const empty = document.createElement("div");
+            empty.className = "vault-empty";
+            const icon = document.createElement("span");
+            icon.className = "vault-empty-icon";
+            icon.setAttribute("aria-hidden", "true");
+            icon.textContent = "✦";
+            const title = document.createElement("strong");
+            title.textContent = "Seu cofre está vazio";
+            const description = document.createElement("span");
+            description.textContent =
+                "Adicione fotos ou vídeos para guardar aqui com criptografia.";
+            empty.append(icon, title, description);
+            vaultFiles.appendChild(empty);
+            return;
+        }
+
+        appendVaultFiles(files, generation);
     }
 
     function updateMessageReceipt(messageId, readAt) {
@@ -1778,12 +1886,8 @@ document.addEventListener("DOMContentLoaded", () => {
     socket.on("conversation-destroyed", showEnded);
     socket.on("vault-file-added", (data) => {
         if (vaultUnlocked && data.vaultId === activeVaultId) {
-            for (const file of data.files || []) {
-                vaultFiles.querySelector(".vault-empty")?.remove();
-                appendVaultFile(file, vaultRenderGeneration).catch(error => {
-                    showChatError(error.message || "Não foi possível abrir arquivo do cofre.");
-                });
-            }
+            const files = Array.isArray(data.files) ? data.files : [];
+            appendVaultFiles(files);
         }
     });
 
@@ -1953,22 +2057,35 @@ document.addEventListener("DOMContentLoaded", () => {
         voiceButton.disabled = true;
         clearInterval(voiceTimer);
         voiceTimer = null;
-        voiceButton.classList.remove("recording");
+        voiceRecordingLocked = false;
+        voiceButton.classList.remove("recording", "recording-locked", "voice-dragging");
+        voiceButton.style.removeProperty("transform");
         voiceButton.innerHTML = micIcon;
-        voiceButton.title = "Gravar áudio de voz";
+        voiceButton.title = "Mantenha pressionado para gravar; deslize para cima para bloquear";
+        voiceButton.setAttribute(
+            "aria-label",
+            "Mantenha pressionado para gravar áudio; deslize para cima para bloquear"
+        );
     }
 
-    voiceButton.addEventListener("click", async () => {
-        if (voiceButton.classList.contains("send-mode")) {
-            messageForm.requestSubmit();
+    function updateVoiceRecordingLabel() {
+        const status = voiceRecordingLocked
+            ? "Gravação bloqueada; toque para parar."
+            : "Solte para parar ou deslize para cima para bloquear.";
+        voiceButton.title = status;
+        voiceButton.setAttribute(
+            "aria-label",
+            `Gravando áudio: ${voiceSeconds} segundos. ${status}`
+        );
+    }
+
+    async function startVoiceRecording() {
+        if (
+            voiceStartPending ||
+            (mediaRecorder && mediaRecorder.state === "recording")
+        ) {
             return;
         }
-
-        if (mediaRecorder && mediaRecorder.state === "recording") {
-            stopVoiceRecording();
-            return;
-        }
-
         if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
             showChatError(
                 "O microfone exige HTTPS. No celular, abra a conversa por uma conexão segura."
@@ -1981,7 +2098,7 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         }
 
-        voiceButton.disabled = true;
+        voiceStartPending = true;
         let recordingStream;
         try {
             recordingStream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -2018,19 +2135,31 @@ document.addEventListener("DOMContentLoaded", () => {
             });
 
             recorder.start(250);
+            voiceStartPending = false;
             voiceButton.classList.add("recording");
+            if (voiceRecordingLocked) {
+                voiceButton.classList.add("recording-locked");
+                voiceButton.innerHTML = voiceLockIcon;
+            } else {
+                voiceButton.textContent = "■";
+            }
             voiceButton.disabled = false;
-            voiceButton.textContent = "■";
-            voiceButton.title = "Parar e enviar áudio";
+            updateVoiceRecordingLabel();
             voiceTimer = setInterval(() => {
                 voiceSeconds += 1;
-                voiceButton.setAttribute(
-                    "aria-label",
-                    `Gravando áudio: ${voiceSeconds} segundos`
-                );
+                updateVoiceRecordingLabel();
             }, 1000);
+            if (stopVoiceWhenStarted) {
+                stopVoiceWhenStarted = false;
+                stopVoiceRecording();
+            }
         } catch (error) {
             recordingStream?.getTracks().forEach(track => track.stop());
+            voiceStartPending = false;
+            stopVoiceWhenStarted = false;
+            voiceRecordingLocked = false;
+            voiceButton.classList.remove("recording-locked", "voice-dragging");
+            voiceButton.style.removeProperty("transform");
             voiceButton.disabled = false;
             showChatError(
                 error.name === "NotAllowedError"
@@ -2038,6 +2167,88 @@ document.addEventListener("DOMContentLoaded", () => {
                     : "Não foi possível acessar o microfone."
             );
         }
+    }
+
+    voiceButton.addEventListener("pointerdown", event => {
+        if (
+            voiceButton.classList.contains("send-mode") ||
+            event.button !== 0 ||
+            voiceButton.disabled ||
+            voicePointerId !== null
+        ) {
+            return;
+        }
+
+        voicePointerId = event.pointerId;
+        voicePointerStartY = event.clientY;
+        voicePointerStartedLocked = voiceRecordingLocked;
+        stopVoiceWhenStarted = false;
+        voiceButton.classList.add("voice-dragging");
+        voiceButton.setPointerCapture(event.pointerId);
+
+        if (!voiceRecordingLocked) {
+            startVoiceRecording();
+        }
+    });
+
+    window.addEventListener("pointermove", event => {
+        if (
+            event.pointerId !== voicePointerId ||
+            voiceRecordingLocked
+        ) {
+            return;
+        }
+
+        const upwardDistance = voicePointerStartY - event.clientY;
+        if (upwardDistance >= 72) {
+            voiceRecordingLocked = true;
+            voiceButton.classList.add("recording-locked");
+            voiceButton.classList.remove("voice-dragging");
+            voiceButton.style.removeProperty("transform");
+            voiceButton.innerHTML = voiceLockIcon;
+            updateVoiceRecordingLabel();
+            return;
+        }
+
+        if (upwardDistance > 0) {
+            voiceButton.style.transform =
+                `translateY(-${Math.min(upwardDistance / 3, 20)}px)`;
+        }
+    });
+
+    function finishVoicePointer(event, canceled = false) {
+        if (event.pointerId !== voicePointerId) return;
+
+        const shouldStop = !voiceRecordingLocked ||
+            (voicePointerStartedLocked && !canceled);
+        voicePointerId = null;
+        voicePointerStartedLocked = false;
+        voiceButton.classList.remove("voice-dragging");
+        voiceButton.style.removeProperty("transform");
+
+        if (!shouldStop) return;
+        if (mediaRecorder && mediaRecorder.state === "recording") {
+            stopVoiceRecording();
+        } else if (voiceStartPending) {
+            stopVoiceWhenStarted = true;
+        }
+    }
+
+    window.addEventListener("pointerup", event => finishVoicePointer(event));
+    window.addEventListener("pointercancel", event => finishVoicePointer(event, true));
+
+    voiceButton.addEventListener("click", event => {
+        if (voiceButton.classList.contains("send-mode")) {
+            messageForm.requestSubmit();
+            return;
+        }
+        if (event.detail > 0) return;
+
+        if (mediaRecorder && mediaRecorder.state === "recording") {
+            stopVoiceRecording();
+            return;
+        }
+        startVoiceRecording();
     });
 
     sendVoiceButton.addEventListener("click", async () => {
@@ -2121,42 +2332,92 @@ document.addEventListener("DOMContentLoaded", () => {
     vaultFileInput.addEventListener("change", async () => {
         if (!vaultFileInput.files.length || !vaultUnlocked) return;
 
-        try {
-            const encryptedFiles = await uploadEncryptedFiles(
-                [...vaultFileInput.files],
-                `/api/files/secret/${roomCode}/${activeVaultId}`
-            );
-            const vaultFilesToStore = await Promise.all(encryptedFiles.map(
-                async file => ({
-                    filename: file.filename,
-                    url: file.url,
-                    envelope: await E2EE.encryptJson(roomKey, {
-                        iv: file.iv,
-                        mimeType: file.mimeType,
-                        kind: file.kind,
-                        name: file.name
-                    })
-                })
-            ));
+        const files = [...vaultFileInput.files];
+        const oversizedFile = files.find(file => file.size > maxVaultFileSizeBytes);
+        if (oversizedFile) {
+            vaultUploadError.textContent =
+                `${oversizedFile.name} ultrapassa o limite de 250 MB por arquivo.`;
+            vaultUploadError.classList.remove("hidden");
+            vaultFileInput.value = "";
+            return;
+        }
+        const unsupportedFile = files.find(file => {
+            const mimeType = (file.type || "").split(";")[0].trim().toLowerCase();
+            return !vaultAllowedFileTypes.has(mimeType);
+        });
+        if (unsupportedFile) {
+            vaultUploadError.textContent =
+                `${unsupportedFile.name} não é um formato de foto ou vídeo permitido.`;
+            vaultUploadError.classList.remove("hidden");
+            vaultFileInput.value = "";
+            return;
+        }
 
-            const response = await new Promise((resolve, reject) => {
-                socket.emit("vault-files-added", {
-                    vaultId: activeVaultId,
-                    files: vaultFilesToStore
-                }, fileResponse => {
-                    if (!fileResponse?.success) {
-                        reject(new Error(
-                            fileResponse?.message || "Erro ao salvar os arquivos."
-                        ));
-                    } else {
-                        resolve(fileResponse);
-                    }
+        vaultUploadError.textContent = "";
+        vaultUploadError.classList.add("hidden");
+        vaultFileInput.disabled = true;
+        lockVaultButton.disabled = true;
+        vaultUploadButton.classList.add("is-uploading");
+        vaultUploadLabel.textContent = "Adicionando arquivos...";
+        vaultUploadStatus.classList.remove("hidden");
+        let completedCount = 0;
+        try {
+            for (let index = 0; index < files.length; index += 1) {
+                const file = files[index];
+                vaultUploadStatus.textContent =
+                    `Criptografando e enviando ${index + 1} de ${files.length}: ${file.name}`;
+                const [encryptedFile] = await uploadEncryptedFiles(
+                    [file],
+                    `/api/files/secret/${roomCode}/${activeVaultId}`
+                );
+                const fileToStore = {
+                    filename: encryptedFile.filename,
+                    url: encryptedFile.url,
+                    envelope: await E2EE.encryptJson(roomKey, {
+                        iv: encryptedFile.iv,
+                        mimeType: encryptedFile.mimeType,
+                        kind: encryptedFile.kind,
+                        name: encryptedFile.name
+                    })
+                };
+
+                const response = await new Promise((resolve, reject) => {
+                    socket.emit("vault-files-added", {
+                        vaultId: activeVaultId,
+                        files: [fileToStore],
+                        returnAddedFilesOnly: true
+                    }, fileResponse => {
+                        if (!fileResponse?.success) {
+                            reject(new Error(
+                                fileResponse?.message || "Erro ao salvar os arquivos."
+                            ));
+                        } else {
+                            resolve(fileResponse);
+                        }
+                    });
                 });
-            });
-            renderVaultFiles(response.files);
+                if (!Array.isArray(response.files) || !response.files.length) {
+                    throw new Error("A resposta do cofre é inválida.");
+                }
+                appendVaultFiles(response.files);
+                completedCount += response.files.length;
+            }
+
+            vaultUploadStatus.textContent = completedCount === 1
+                ? "1 arquivo adicionado ao cofre."
+                : `${completedCount} arquivos adicionados ao cofre.`;
         } catch (error) {
-            vaultError.textContent = error.message || "Erro ao enviar arquivos.";
+            vaultUploadError.textContent =
+                error.message || "Erro ao enviar arquivos.";
+            vaultUploadError.classList.remove("hidden");
+            vaultUploadStatus.textContent = completedCount
+                ? `${completedCount} de ${files.length} arquivos foram adicionados; os demais não foram enviados.`
+                : "Nenhum arquivo foi adicionado.";
         } finally {
+            vaultFileInput.disabled = false;
+            lockVaultButton.disabled = false;
+            vaultUploadButton.classList.remove("is-uploading");
+            vaultUploadLabel.textContent = "Adicionar fotos e vídeos";
             vaultFileInput.value = "";
         }
     });

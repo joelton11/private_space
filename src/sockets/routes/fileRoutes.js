@@ -11,6 +11,9 @@ const security = require("../utils/security");
 const upload = require("../middleware/upload");
 
 const UPLOAD_DIR = path.join(__dirname, "../../../uploads");
+const vaultUpload = upload.createWithLimits({
+    fileSize: upload.VAULT_MAX_FILE_SIZE_BYTES + upload.AES_GCM_TAG_SIZE_BYTES
+});
 
 // =====================================
 // AUTENTICAÇÃO DA SALA
@@ -83,7 +86,7 @@ function authorizeVault(req, res, next) {
 router.post("/secret/:roomCode/:vaultId", (req, res, next) => {
     req.roomCode = req.params.roomCode;
     next();
-}, authorizeRoom, authorizeVault, upload.array("images"), (req, res) => {
+}, authorizeRoom, authorizeVault, vaultUpload.array("images"), (req, res) => {
     const files = (req.files || []).map(file => ({
         filename: file.filename,
         url: `/api/files/secret/${req.params.roomCode}/${req.params.vaultId}/${file.filename}`,
@@ -230,6 +233,12 @@ router.get("/:roomCode/:filename/download", authorizeRoom, (req, res) => {
 
 router.use((error, req, res, next) => {
     if (error instanceof multer.MulterError) {
+        if (error.code === "LIMIT_FILE_SIZE") {
+            return res.status(413).json({
+                success: false,
+                message: "Cada arquivo do cofre pode ter no máximo 250 MB."
+            });
+        }
         return res.status(400).json({
             success: false,
             message: "Não foi possível enviar os arquivos."

@@ -108,6 +108,45 @@ test("each participant can create a separate vault and share its PIN", () => {
         [sharedFile]
     );
 
+    const secondSharedFile = {
+        ...sharedFile,
+        filename: `${created.id}_550e8400-e29b-41d4-a716-446655440001.bin`
+    };
+    secondSharedFile.url =
+        `/api/files/secret/${created.id}/${firstVault.vaultId}/${secondSharedFile.filename}`;
+    let secondFileAdded;
+    second.trigger("vault-files-added", {
+        vaultId: firstVault.vaultId,
+        returnAddedFilesOnly: true,
+        files: [secondSharedFile]
+    }, response => {
+        secondFileAdded = response;
+    });
+    assert.deepEqual(secondFileAdded.files, [secondSharedFile]);
+    assert.deepEqual(
+        roomManager.getRoom(created.id).vaults[0].files,
+        [sharedFile, secondSharedFile]
+    );
+
+    const thirdSharedFile = {
+        ...sharedFile,
+        filename: `${created.id}_550e8400-e29b-41d4-a716-446655440002.bin`
+    };
+    thirdSharedFile.url =
+        `/api/files/secret/${created.id}/${firstVault.vaultId}/${thirdSharedFile.filename}`;
+    let allFilesReturned;
+    second.trigger("vault-files-added", {
+        vaultId: firstVault.vaultId,
+        files: [thirdSharedFile]
+    }, response => {
+        allFilesReturned = response;
+    });
+    assert.deepEqual(allFilesReturned.files, [
+        sharedFile,
+        secondSharedFile,
+        thirdSharedFile
+    ]);
+
     let thirdVault;
     first.trigger("create-vault", { pin: "1234" }, response => {
         thirdVault = response;

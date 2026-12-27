@@ -51,7 +51,7 @@ npm test
 - Compartilhe o link e a senha separadamente.
 - A sala permite até dois participantes simultâneos.
 - Cada participante pode criar um cofre secreto com PIN próprio de 4 dígitos e compartilhar o PIN para outra pessoa acessar.
-- Cofres aceitam fotos e vídeos; o chat também permite gravar, pré-visualizar, enviar ou cancelar áudios de voz.
+- Cofres aceitam envio de várias fotos e vídeos (JPEG, PNG, WebP, GIF, MP4 e WebM), até 250 MB por arquivo e sem limite de quantidade configurado; o chat também permite gravar, pré-visualizar, enviar ou cancelar áudios de voz.
 - Nas salas comuns, mensagens e arquivos são removidos quando o criador encerra a conversa.
 - O chat exclusivo permanece disponível entre desconexões enquanto o servidor estiver ligado; suas mensagens e arquivos ficam em memória/armazenamento temporário e são apagados ao reiniciar o servidor.
 - Mensagens, figurinhas, respostas e conteúdo dos arquivos (incluindo os do cofre) são criptografados no navegador com AES-GCM antes de chegar ao servidor.

@@ -368,7 +368,8 @@
                     >
 
                     <button type="button" id="voiceButton" class="voice-button"
-                        title="Gravar áudio de voz" aria-label="Gravar áudio de voz">
+                        title="Mantenha pressionado para gravar; deslize para cima para bloquear"
+                        aria-label="Mantenha pressionado para gravar áudio; deslize para cima para bloquear">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                             <rect x="9" y="3" width="6" height="11" rx="3"></rect>
                             <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6"></path>
@@ -412,19 +413,32 @@
 
                     <div id="vaultUnlockedView" class="hidden">
                         <div class="vault-topbar">
-                            <div>
+                            <div class="vault-heading">
                                 <div class="vault-icon small">🔓</div>
-                                <h2>Cofre secreto</h2>
+                                <div>
+                                    <h2>Cofre secreto</h2>
+                                    <span id="vaultFileCount" class="vault-file-count">0 itens</span>
+                                </div>
                             </div>
                             <button type="button" id="lockVaultButton"
                                 class="vault-secondary">Bloquear</button>
                         </div>
                         <p id="vaultActiveDescription" class="vault-active-description"></p>
 
-                        <div id="vaultFiles" class="vault-files"></div>
+                        <div id="vaultFiles" class="vault-files" role="list"
+                            aria-label="Fotos e vídeos do cofre"></div>
+                        <p id="vaultUploadStatus" class="vault-upload-status hidden"
+                            role="status" aria-live="polite"></p>
+                        <div id="vaultUploadError" class="error-message hidden"
+                            role="alert"></div>
 
-                        <label for="vaultFileInput" class="vault-upload-button">
-                            + Adicionar fotos ou vídeos
+                        <label id="vaultUploadButton" for="vaultFileInput"
+                            class="vault-upload-button">
+                            <span class="vault-upload-symbol" aria-hidden="true">＋</span>
+                            <span class="vault-upload-copy">
+                                <strong id="vaultUploadLabel">Adicionar fotos e vídeos</strong>
+                                <small>Selecione quantos quiser · até 250 MB por arquivo</small>
+                            </span>
                         </label>
                         <input type="file" id="vaultFileInput"
                             accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"

@@ -525,7 +525,12 @@ function configureChatSocket(io) {
                         });
                     }
                 }
-                callback?.({ success: true, files: vault.files });
+                callback?.({
+                    success: true,
+                    files: payload?.returnAddedFilesOnly === true
+                        ? files
+                        : vault.files
+                });
             } catch (error) {
                 callback?.({ success: false, message: error.message });
             }

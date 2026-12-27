@@ -8,6 +8,8 @@ const crypto = require("crypto");
 // =====================================
 
 const UPLOAD_DIR = path.join(__dirname, "../../../uploads");
+const VAULT_MAX_FILE_SIZE_BYTES = 250 * 1024 * 1024;
+const AES_GCM_TAG_SIZE_BYTES = 16;
 
 const ALLOWED_TYPES = {
     "application/octet-stream": ".bin"
@@ -73,13 +75,18 @@ function fileFilter(req, file, callback) {
 // CONFIGURAÇÃO DO MULTER
 // =====================================
 
-const upload = multer({
+function createUpload(options = {}) {
+    return multer({
+        storage,
+        fileFilter,
+        ...options
+    });
+}
 
-    storage,
-
-    fileFilter
-
-});
+const upload = createUpload();
+upload.createWithLimits = limits => createUpload({ limits });
+upload.VAULT_MAX_FILE_SIZE_BYTES = VAULT_MAX_FILE_SIZE_BYTES;
+upload.AES_GCM_TAG_SIZE_BYTES = AES_GCM_TAG_SIZE_BYTES;
 
 // =====================================
 // EXPORTAÇÕES
